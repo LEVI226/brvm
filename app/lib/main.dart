@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/llm.dart';
+import 'alerts/background.dart';
+import 'alerts/channels.dart';
 import 'analysis/discipline.dart';
 import 'core/error_log.dart';
 import 'dev/fixtures.dart';
 import 'portfolio/portfolio.dart';
 import 'state.dart';
+import 'ui/alerts_screen.dart';
 import 'ui/market_screen.dart';
 import 'ui/news_screen.dart';
 import 'ui/portfolio_screen.dart';
@@ -27,6 +31,17 @@ Future<void> main() async {
   await JournalStore.instance.load();
   MarketStore.instance.init(); // non bloquant : affiche le cache puis rafraîchit
   runApp(const BrvmApp());
+  // alertes : canal de notification + tâche de fond (non bloquant)
+  AlertConfig.load().then((c) async {
+    await Channels.initLocal();
+    await AlertScheduler.apply(c.backgroundMinutes);
+    // 1er lancement : demande l'autorisation des notifications (Android 13+)
+    final p = await SharedPreferences.getInstance();
+    if (c.local && !(p.getBool('notif_asked') ?? false)) {
+      await p.setBool('notif_asked', true);
+      await Channels.requestLocalPermission();
+    }
+  }).catchError((_) {});
 }
 
 class BrvmApp extends StatelessWidget {
@@ -120,6 +135,11 @@ class _HomeState extends State<Home> {
           Flexible(child: Text(_dests[tab].title, overflow: TextOverflow.ellipsis)),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Alertes & notifications',
+            icon: const Icon(Icons.notifications_none),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertsScreen())),
+          ),
           if (tab == 0)
             ListenableBuilder(
               listenable: MarketStore.instance,

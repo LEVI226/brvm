@@ -1,5 +1,20 @@
 # BRVM Décision — app perso d'aide à la décision (Flutter)
 
+## Alertes, YouTube, ressources (v2.3)
+Cloche en haut de l'écran → **Alertes & notifications**.
+
+| Canal | Mise en place | Coût |
+|---|---|---|
+| Notification Android | rien (autorisation demandée au 1er lancement) | gratuit |
+| Telegram | @BotFather → `/newbot` → coller le jeton → envoyer `/start` au bot → « Trouver ma conversation » | gratuit |
+| WhatsApp | ajouter +34 666 38 75 36 (CallMeBot), lui écrire `I allow callmebot to send me messages`, coller la clé reçue | gratuit, usage perso, service tiers |
+| SMS | activer → autoriser → numéro destinataire | prix d'un SMS de ton forfait |
+
+Déclencheurs : prix d'alerte, cibles wishlist, forte variation (seuil), détachements J-N, OPV/introductions, communiqués/AG des titres suivis, vidéos YouTube, résumé de clôture.
+Vérification app fermée toutes les 15 min à 3 h (WorkManager ; Android peut décaler). Jetons/clés dans le stockage chiffré.
+
+Outils → **YouTube bourse** (13 chaînes BRVM vérifiées + ajout par @pseudo) et **Ressources en ligne** (18 liens officiels et d'analyse).
+
 ## Build, release & qualité (v2.1)
 | Quoi | Commande / fichier |
 |---|---|

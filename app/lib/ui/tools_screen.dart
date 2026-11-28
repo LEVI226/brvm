@@ -11,6 +11,8 @@ import '../data/models.dart';
 import '../portfolio/portfolio.dart';
 import '../state.dart';
 import 'ai_screen.dart';
+import 'alerts_screen.dart';
+import 'youtube_screen.dart';
 import 'fmt.dart';
 import 'portfolio_screen.dart';
 import 'discipline_screen.dart';
@@ -46,6 +48,14 @@ class ToolsScreen extends StatelessWidget {
           () => Scaffold(appBar: AppBar(title: const Text('Buzz & sentiment')), body: const SocialView())),
       tile(Icons.calculate, 'Calculateur d\'ordre', 'Quantité pour un budget, frais, prix de revient, seuil de rentabilité',
           () => const OrderCalcScreen()),
+      const SizedBox(height: 12),
+      Text('Rester informé', style: Theme.of(context).textTheme.titleMedium),
+      tile(Icons.notifications_active_outlined, 'Alertes & notifications',
+          'Prix cibles, OPV, détachements… sur le téléphone, Telegram, WhatsApp ou SMS', () => const AlertsScreen()),
+      tile(Icons.smart_display_outlined, 'YouTube bourse', 'Suis les chaînes BRVM : dernières vidéos, alerte à chaque nouveauté',
+          () => const YoutubeScreen()),
+      tile(Icons.menu_book_outlined, 'Ressources en ligne', 'BRVM, AMF-UMOA, BCEAO, DC/BR, analyses et presse : liens vérifiés',
+          () => const ResourcesScreen()),
       const SizedBox(height: 12),
       Text('Intelligence artificielle (optionnelle)', style: Theme.of(context).textTheme.titleMedium),
       tile(Icons.auto_awesome, 'Assistant IA', ai ? 'Claude, GPT, Gemini, Grok ou Ollama' : 'Aucune clé configurée — l\'app fonctionne entièrement sans IA',

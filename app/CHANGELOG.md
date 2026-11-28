@@ -3,6 +3,18 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.3.0] — 2026-11-28
+### Ajouté
+- **Alertes & notifications** (cloche en haut de l'écran, ou Outils) :
+  - déclencheurs : alertes de prix, cibles de wishlist, forte variation d'un titre suivi (seuil réglable), détachements de dividende (J-N), OPV / introductions / emprunts (avis BRVM), communiqués et AG des sociétés suivies, nouvelles vidéos YouTube, résumé de clôture ;
+  - canaux : notification Android, Telegram (ton propre bot, bouton « Trouver ma conversation »), WhatsApp (CallMeBot, gratuit vers ton numéro), SMS natif depuis la SIM (option « alertes importantes seulement ») ; bouton Tester par canal ;
+  - vérification en arrière-plan app fermée (WorkManager : 15 min à 3 h) + bouton « Tester en arrière-plan » ; historique des envois ;
+  - pas de doublon : une alerte par cotation ; les avis déjà publiés au 1er lancement ne déclenchent rien.
+- **YouTube bourse** : 13 chaînes BRVM vérifiées en suggestion, ajout de n'importe quelle chaîne par @pseudo ou lien, fil des dernières vidéos (flux RSS, sans clé API).
+- **Ressources en ligne** : 18 liens vérifiés (BRVM, AMF-UMOA, DC/BR, BCEAO, UMOA-Titres, Sika Finance, Richbourse…).
+### Technique
+- Plugin local `packages/brvm_sms` (SmsManager) ; `flutter_local_notifications`, `workmanager`, `permission_handler` ; compileSdk 37 + desugaring.
+
 ## [2.2.0] — 2026-11-28
 Audit design (skills impeccable, review-animations, break-ui).
 ### Corrigé

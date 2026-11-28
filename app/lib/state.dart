@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'alerts/engine.dart';
 import 'data/brvm_api.dart';
 import 'data/corporate_actions.dart';
 import 'data/models.dart';
@@ -116,7 +117,14 @@ class MarketStore extends ChangeNotifier {
     } catch (_) {}
     loading = false;
     notifyListeners();
+    // alertes au premier plan, au plus toutes les 10 min (la tâche de fond prend le relais)
+    if (market != null && error == null && DateTime.now().difference(_lastAlertCheck).inMinutes >= 10) {
+      _lastAlertCheck = DateTime.now();
+      AlertEngine.run(market: market).catchError((_) => CheckResult([], [], 0));
+    }
   }
+
+  DateTime _lastAlertCheck = DateTime(2000);
 
   /// Détachements à venir (≥ aujourd'hui ou date à préciser), toutes sources fusionnées.
   List<({String symbol, String company, DateTime? exDate, DateTime? payDate, double? amount, double? yieldPct, String source, String? noticeUrl})> get nextDetachments {
