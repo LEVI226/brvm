@@ -220,11 +220,31 @@ class LlmClient {
   static void _check(http.Response r, Provider p) {
     if (r.statusCode >= 300) {
       var msg = utf8.decode(r.bodyBytes);
+      var code = '';
       try {
         final j = jsonDecode(msg);
+        code = '${j['error']?['code'] ?? j['error']?['type'] ?? j['error']?['status'] ?? ''}';
         msg = (j['error']?['message'] ?? j['error'] ?? msg).toString();
       } catch (_) {}
-      throw Exception('${providerLabels[p]} HTTP ${r.statusCode}: $msg');
+      throw Exception('${providerLabels[p]} : ${explainError(r.statusCode, code, msg)}');
     }
+  }
+
+  /// Erreur fournisseur → phrase claire en français (le détail brut reste à la fin).
+  static String explainError(int status, String code, String msg) {
+    final l = '$code $msg'.toLowerCase();
+    if (l.contains('insufficient_quota') || l.contains('credit_balance') || l.contains('no credits') || l.contains('billing')) {
+      return 'crédit épuisé sur ce compte. La clé est valide, mais il faut ajouter du crédit chez le fournisseur '
+          '(page Billing) ou utiliser une autre IA. [$status]';
+    }
+    if (status == 401 || status == 403 || l.contains('invalid api key') || l.contains('incorrect api key')) {
+      return 'clé refusée (invalide, révoquée ou sans accès à ce modèle). [$status]';
+    }
+    if (status == 404 || l.contains('model_not_found') || l.contains('does not exist')) {
+      return 'modèle introuvable : appuie sur « Lister » pour choisir un modèle disponible. [$status]';
+    }
+    if (status == 429) return 'trop de requêtes : réessaie dans une minute. [$status]';
+    if (status >= 500) return 'service momentanément indisponible, réessaie plus tard. [$status]';
+    return 'HTTP $status : $msg';
   }
 }

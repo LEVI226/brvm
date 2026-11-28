@@ -4,3 +4,5 @@ tags:
     timeout: 3x
   ollama:
     description: Nécessite un serveur Ollama local sur :11434.
+  openai:
+    description: Nécessite OPENAI_API_KEY (clé réelle, jamais versionnée).

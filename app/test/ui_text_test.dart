@@ -1,3 +1,4 @@
+import 'package:brvm_decision/ai/llm.dart';
 import 'package:brvm_decision/ui/fmt.dart';
 import 'package:brvm_decision/ui/market_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,5 +20,12 @@ void main() {
     expect(friendlyError('Exception: HTTP 503 https://x'), contains('refusé'));
     expect(friendlyError('TimeoutException after 0:00:20'), contains('trop de temps'));
     expect(friendlyError('bizarre'), 'Mise à jour impossible pour le moment.');
+  });
+
+  test('IA : erreurs fournisseur expliquées en français', () {
+    expect(LlmClient.explainError(429, 'credit_balance_exhausted', 'You have no credits remaining.'), contains('crédit épuisé'));
+    expect(LlmClient.explainError(429, 'rate_limit_exceeded', 'Rate limit'), contains('trop de requêtes'));
+    expect(LlmClient.explainError(401, 'invalid_api_key', 'Incorrect API key'), contains('clé refusée'));
+    expect(LlmClient.explainError(404, 'model_not_found', 'x'), contains('Lister'));
   });
 }

@@ -3,6 +3,12 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.4.1] — 2026-11-28
+### Corrigé
+- IA : les erreurs des fournisseurs sont expliquées en français (crédit épuisé, clé refusée, modèle introuvable, trop de requêtes) au lieu du message HTTP brut en anglais.
+### Tests
+- `test/ai_openai_test.dart` (tags live + openai) : Lister, chat avec contexte marché réel, comité complet — `OPENAI_API_KEY=… flutter test test/ai_openai_test.dart` ; la clé n'est jamais versionnée.
+
 ## [2.4.0] — 2026-11-28
 Recette bout-en-bout : `integration_test/tour_test.dart` parcourt **53 écrans et dialogues** (marché, fiche, Suivi, Portefeuille + 5 types d'opération, 6 onglets Actus, 13 outils, réglages), capture chaque écran et relève tout débordement — en taille normale ET en 320 dp + police 130 %.
 ### Corrigé
