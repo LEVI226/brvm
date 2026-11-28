@@ -3,6 +3,11 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.3.1] — 2026-11-28
+### Corrigé
+- Onglet « OPV & opérations » : l'OPV Coris Bank International CI (souscription du 30/11 au 04/12/2026) n'apparaissait pas. La BRVM ne publie son avis qu'à la première cotation et Sika Finance n'expose que les actus du jour → ajout de la presse (Google Actualités, 60 jours, 4 requêtes OPV/introduction/emprunt), détection élargie (« ouvre son capital », « cède 20 % de son capital », « conquête de la BRVM »).
+- Alertes : les OPV annoncées dans la presse déclenchent une alerte ; les articles d'une même opération sont regroupés en un seul message.
+
 ## [2.3.0] — 2026-11-28
 ### Ajouté
 - **Alertes & notifications** (cloche en haut de l'écran, ou Outils) :

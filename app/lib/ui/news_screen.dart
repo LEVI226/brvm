@@ -48,9 +48,12 @@ class _NewsScreenState extends State<NewsScreen> {
                   _NewsList(all.where((n) => n.isOperation).toList(),
                       header: 'Offres publiques de vente, introductions, premières cotations, emprunts obligataires, '
                           'augmentations de capital, fractionnements, radiations… détectés dans les avis BRVM, '
-                          'communiqués des émetteurs et la presse.'),
+                          'communiqués des émetteurs et la presse (Google Actualités, 60 jours). '
+                          'Une OPV est annoncée dans la presse avant l’avis officiel BRVM, publié seulement à la première cotation.'),
                   const _Detachments(),
-                  _NewsList(all.where((n) => n.source != 'Sika Finance' && n.source != 'Avis BRVM').toList(), filterable: true),
+                  _NewsList(
+                      all.where((n) => n.source != 'Sika Finance' && n.source != 'Avis BRVM' && !n.source.startsWith('Presse')).toList(),
+                      filterable: true),
                   const _Docs(),
                   const SocialView(),
                 ]);

@@ -1,5 +1,6 @@
 import 'package:brvm_decision/alerts/channels.dart';
 import 'package:brvm_decision/alerts/engine.dart';
+import 'package:brvm_decision/data/brvm_api.dart';
 import 'package:brvm_decision/data/models.dart';
 import 'package:brvm_decision/data/resources.dart';
 import 'package:brvm_decision/data/youtube.dart';
@@ -129,8 +130,27 @@ void main() {
     }
   });
 
+  test('OPV : titres de presse détectés (cas Coris Bank CI, nov. 2026)', () {
+    for (final t in [
+      'BRVM : Coris Holding ramènera sa participation à 64,6 % après l’OPV de Coris Bank CI',
+      'Coris Bank Côte d’Ivoire cède 20 % de son capital pour 62,74 milliards FCFA',
+      'Bourse régionale des valeurs mobilières : Coris Bank International Côte d’Ivoire ouvre son capital',
+      'Après la Côte d’Ivoire, Coris Bank International Bénin se lance à la conquête de la BRVM',
+    ]) {
+      expect(NewsItem(title: t, source: 'Presse', url: '').isOperation, isTrue, reason: t);
+    }
+    expect(NewsItem(title: 'Sonatel décroche à la BRVM', source: 'Presse', url: '').isOperation, isFalse);
+    expect(NewsItem(title: 'Plan de développement des PME', source: 'Presse', url: '').isOperation, isFalse);
+  });
+
   group('live', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('OPV : la presse remonte l’OPV Coris Bank CI', () async {
+      final ops = await BrvmApi.instance.fetchPressOperations();
+      expect(ops.where((n) => n.title.toLowerCase().contains('coris')), isNotEmpty,
+          reason: ops.map((n) => n.title).join('\n'));
+    }, tags: 'live');
 
     test('YouTube : flux des chaînes suggérées', () async {
       final (v, errors) = await YoutubeFeeds.fetchAll(YoutubeFeeds.suggested.take(4).toList());

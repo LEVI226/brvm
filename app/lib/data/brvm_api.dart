@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'social.dart';
 
 /// Sources publiques :
 ///  - brvm.org            : cours du jour, indices, secteurs, dividendes, BOC, AG
@@ -284,6 +285,39 @@ class BrvmApi {
     }
     return out;
   }
+
+  /// OPV / introductions annoncées dans la presse. Indispensable : la BRVM ne
+  /// publie son avis qu'à la première cotation, alors que la presse annonce
+  /// l'opération (prix, période de souscription) 1 à 2 semaines avant.
+  static const pressOpQueries = [
+    'OPV BRVM',
+    '"offre publique de vente" BRVM',
+    'introduction en bourse BRVM',
+    'emprunt obligataire souscription UEMOA',
+  ];
+
+  Future<List<NewsItem>> fetchPressOperations({int days = 60}) async {
+    final out = <NewsItem>[];
+    final seen = <String>{};
+    await Future.wait(pressOpQueries.map((q) async {
+      try {
+        final h = await _get('https://news.google.com/rss/search?q=${Uri.encodeQueryComponent('$q when:${days}d')}&hl=fr&gl=CI&ceid=CI:fr');
+        for (final p in SocialApi.parseRss(h, 'Presse')) {
+          final key = p.title.toLowerCase().replaceAll(RegExp(r'[^a-zà-ÿ0-9]'), '');
+          if (key.length < 12 || !seen.add(key.substring(0, min(60, key.length)))) continue;
+          final title = p.title.endsWith(' - ${p.outlet}') ? p.title.substring(0, p.title.length - p.outlet.length - 3) : p.title;
+          out.add(NewsItem(date: p.date, title: title, source: 'Presse · ${p.outlet}', url: p.url,
+              summary: p.text.startsWith(title.substring(0, min(30, title.length))) ? '' : p.text));
+        }
+      } catch (_) {}
+    }));
+    if (out.isEmpty) throw Exception('Presse injoignable');
+    return out.where((n) => n.isOperation && isBrvmRelated(n)).toList();
+  }
+
+  static final _brvmCtx = RegExp(r'BRVM|bourse r[ée]gionale|UEMOA|UMOA|Abidjan|Côte d.Ivoire|Burkina|S[ée]n[ée]gal|B[ée]nin|Togo|Mali|Niger',
+      caseSensitive: false);
+  static bool isBrvmRelated(NewsItem n) => _brvmCtx.hasMatch('${n.title} ${n.summary} ${n.source}');
 
   Future<List<NewsItem>> fetchSikaNews() async =>
       parseSikaNews(await _get('https://www.sikafinance.com/marches/actualites_bourse_brvm'));

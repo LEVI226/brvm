@@ -18,7 +18,9 @@ class AlertEvent {
   final AlertKind kind;
   final String title, body;
   final String url;
-  AlertEvent(this.key, this.kind, this.title, this.body, {this.url = ''});
+  /// clés regroupées dans cette alerte (marquées envoyées avec elle)
+  final List<String> alsoKeys;
+  AlertEvent(this.key, this.kind, this.title, this.body, {this.url = '', this.alsoKeys = const []});
 
   /// Alertes « importantes » : seules envoyées par SMS si l'option est cochée.
   bool get important => kind == AlertKind.price || kind == AlertKind.wish || kind == AlertKind.operation;
@@ -134,7 +136,8 @@ class AlertEngine {
 
     if (cfg.operations) {
       for (final n in avis.where((n) => n.isOperation)) {
-        out.add(AlertEvent('doc:${n.url.isEmpty ? n.title : n.url}', AlertKind.operation, '📢 ${n.source} : opération sur titres',
+        out.add(AlertEvent('doc:${n.url.isEmpty ? n.title : n.url}', AlertKind.operation,
+            n.source.startsWith('Presse') ? '📢 Presse : OPV / opération sur titres' : '📢 ${n.source} : opération sur titres',
             '${n.company.isEmpty ? '' : '${n.company} — '}${n.title}',
             url: n.url));
       }
@@ -235,6 +238,11 @@ class AlertEngine {
         } catch (e) {
           errors.add('Avis BRVM : $e');
         }
+        try {
+          avis.addAll(await api.fetchPressOperations(days: 14));
+        } catch (e) {
+          errors.add('Presse : $e');
+        }
       }
       if (cfg.companyNews && followed.isNotEmpty) {
         for (final t in ['communiques', 'convocations-assemblees-generales']) {
@@ -287,6 +295,17 @@ class AlertEngine {
       }
       fresh.add(e);
     }
+    // Une OPV est reprise par 5-6 journaux : un seul message qui les regroupe.
+    final press = fresh.where((e) => e.kind == AlertKind.operation && e.title.contains('Presse')).toList();
+    if (press.length > 1) {
+      fresh.removeWhere(press.contains);
+      fresh.insert(
+          0,
+          AlertEvent('pressgrp:${press.map((e) => e.key).join().hashCode}', AlertKind.operation,
+              '📢 OPV & opérations : ${press.length} article${press.length > 1 ? 's' : ''} dans la presse',
+              press.take(6).map((e) => '• ${e.body}').join('\n'),
+              alsoKeys: press.map((e) => e.key).toList()));
+    }
     if (dryRun) return CheckResult(fresh, errors, videosChecked);
     if (docsDue) await p.setBool('alert_docs_seeded', true);
 
@@ -337,12 +356,18 @@ class AlertEngine {
         }
       }
       sent[e.key] = DateTime.now().toIso8601String();
+      for (final k in e.alsoKeys) {
+        sent[k] = sent[e.key];
+      }
       if (e.kind == AlertKind.video) ytSeen.add(e.key.substring(3));
       hist.insert(0, SentRecord(DateTime.now(), e.title, e.body, via.join(', ')));
     }
     // les vidéos au-delà du lot sont marquées vues (pas de rafale au prochain passage)
     for (final e in fresh.skip(8)) {
       sent[e.key] = DateTime.now().toIso8601String();
+      for (final k in e.alsoKeys) {
+        sent[k] = sent[e.key];
+      }
     }
 
     // purge > 45 jours

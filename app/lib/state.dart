@@ -158,6 +158,7 @@ class MarketStore extends ChangeNotifier {
     final jobs = <Future<List<NewsItem>>>[
       api.fetchSikaNews(),
       api.fetchAvis(pages: 3),
+      api.fetchPressOperations(),
       for (final t in BrvmApi.annonceTypes.keys) api.fetchAnnonces(t, pages: t == 'communiques' ? 2 : 1),
     ];
     final all = <NewsItem>[];

@@ -129,7 +129,9 @@ class NewsItem {
 
   static final _opv = RegExp(
       r"\bOPV\b|offre publique|introduction en bourse|introduction|premi[eè]re cotation|souscription|emprunt obligataire|"
-      r"augmentation de capital|appel public|\bIPO\b|\bAPE\b|fractionnement|radiation|privatisation|cession de titres|\bOP[ARE]\b",
+      r"augmentation de capital|appel public|\bIPO\b|\bAPE\b|fractionnement|radiation|privatisation|cession de titres|\bOP[ARE]\b|"
+      r"ouvr\w* (?:son|le|leur) capital|c[èe]d\w* \d+[ ,]?\d* ?% de son capital|entr\w* en bourse|"
+      r"(?:conqu[êe]te|cotation|cot[ée]e?s?) (?:de|à|sur) la BRVM",
       caseSensitive: false);
   static final _div = RegExp(r'dividende|d[ée]tachement|coupon', caseSensitive: false);
 
