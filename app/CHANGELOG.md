@@ -3,6 +3,12 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.3.2] — 2026-11-28
+### Modifié (inspiré de Daba Finance)
+- Actus / OPV / Annonces : la barre « Filtrer » (180 px, plus haute que les chips, mal alignée) est remplacée par une recherche pleine largeur + une rangée de chips défilante (Mes titres, types d'annonce) — plus de menu déroulant.
+- Les actualités deviennent des cartes : étiquette de catégorie colorée (OPV · presse/officiel, Dividende, Avis officiel, Communiqué…), titre en gras, date, source et bouton « Lire » / « Ouvrir le PDF » ; compteur d'éléments ; état vide illustré.
+- Testé en largeur 320 dp + police 130 % (étiquettes tronquées proprement, date toujours visible).
+
 ## [2.3.1] — 2026-11-28
 ### Corrigé
 - Onglet « OPV & opérations » : l'OPV Coris Bank International CI (souscription du 30/11 au 04/12/2026) n'apparaissait pas. La BRVM ne publie son avis qu'à la première cotation et Sika Finance n'expose que les actus du jour → ajout de la presse (Google Actualités, 60 jours, 4 requêtes OPV/introduction/emprunt), détection élargie (« ouvre son capital », « cède 20 % de son capital », « conquête de la BRVM »).
