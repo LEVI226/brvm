@@ -240,15 +240,20 @@ class TickerAvatar extends StatelessWidget {
   final double radius;
   const TickerAvatar(this.symbol, this.sector, {super.key, this.radius = 20});
   @override
-  Widget build(BuildContext context) => Hero(
-        tag: 'avatar-$symbol',
-        child: CircleAvatar(
-          radius: radius,
-          backgroundColor: Brand.sector(sector).withValues(alpha: .15),
-          child: Text(symbol.length > 4 ? symbol.substring(0, 4) : symbol,
-              style: TextStyle(fontSize: radius * .5, fontWeight: FontWeight.w800, color: Brand.sector(sector))),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final c = Brand.sector(sector);
+    return Hero(
+      tag: 'avatar-$symbol',
+      child: CircleAvatar(
+        radius: radius,
+        backgroundColor: c.withValues(alpha: dark ? .28 : .15),
+        child: Text(symbol.length > 4 ? symbol.substring(0, 4) : symbol,
+            style: TextStyle(
+                fontSize: radius * .5, fontWeight: FontWeight.w800, color: dark ? Color.lerp(c, Colors.white, .55) : c)),
+      ),
+    );
+  }
 }
 
 /// Barre de répartition hausses / stables / baisses.

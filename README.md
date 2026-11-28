@@ -1,5 +1,19 @@
 # BRVM Décision — app perso d'aide à la décision (Flutter)
 
+## Build, release & qualité (v2.1)
+| Quoi | Commande / fichier |
+|---|---|
+| Release complète (analyse, tests, APK signés par ABI + universel, AAB, SHA256) | `cd app && bash scripts/release.sh` (`--live` : + tests sur les vraies sources, `--bump` : +1 build) → `releases/<version>/` |
+| Tests rapides hors-ligne | `flutter test --exclude-tags live,ollama` |
+| Tests sur les vraies sources | `flutter test --tags live --exclude-tags ollama` |
+| Test d'intégration sur émulateur/téléphone | `flutter test integration_test -d emulator-5554` |
+| CI GitHub Actions | `.github/workflows/android.yml` (push/PR : tests + APK ; tag `v*` : Release signée ; lundi : tests live) |
+| Version | `pubspec.yaml` → `version: X.Y.Z+N` ; historique dans `app/CHANGELOG.md` |
+| Signature | clé `C:\Users\ulric\.android-keys\brvm-decision.jks`, mots de passe dans `app/android/key.properties` (non versionnés). **Sauvegarde-les** : sans eux, impossible de mettre à jour l'app installée. |
+| Erreurs en production | Réglages › Journal des erreurs (local, copiable) |
+
+Secrets GitHub pour la CI signée : `BRVM_KEYSTORE_BASE64` (`base64 -w0 brvm-decision.jks`), `BRVM_KEYSTORE_PASSWORD`, `BRVM_KEY_PASSWORD`.
+
 ## Navigation (v2) — fonctionne entièrement SANS IA
 | Onglet | Contenu |
 |---|---|

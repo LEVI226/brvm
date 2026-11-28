@@ -21,7 +21,8 @@ class _NewsScreenState extends State<NewsScreen> {
   @override
   void initState() {
     super.initState();
-    MarketStore.instance.loadNews();
+    // après la 1re frame : notifier pendant le build lève une assertion
+    WidgetsBinding.instance.addPostFrameCallback((_) => MarketStore.instance.loadNews());
   }
 
   @override

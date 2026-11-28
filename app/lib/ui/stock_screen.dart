@@ -320,8 +320,11 @@ class _AutoCard extends StatelessWidget {
           Row(children: [
             const Icon(Icons.rule, size: 20),
             const SizedBox(width: 6),
-            Text('Analyse automatique (sans IA)', style: Theme.of(context).textTheme.titleSmall),
-            const Spacer(),
+            Expanded(
+              child: Text('Analyse automatique (sans IA)',
+                  style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+            const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(color: c.withValues(alpha: .15), borderRadius: BorderRadius.circular(8)),

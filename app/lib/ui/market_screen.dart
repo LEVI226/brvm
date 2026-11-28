@@ -269,7 +269,7 @@ class _MarketHero extends StatelessWidget {
           ]),
           const SizedBox(height: 12),
           Wrap(spacing: 18, runSpacing: 6, children: [
-            for (final i in others) _HeroStat(i.name, '${i.value.toStringAsFixed(2)}  ${pct(i.changePct)}'),
+            for (final i in others) _HeroStat(i.name, '${i.value.toStringAsFixed(2).replaceAll('.', ',')}  ${pct(i.changePct)}'),
             _HeroStat('Échangé', bigF(m.tradedValue)),
             _HeroStat('Capitalisation', bigF(m.equityCap)),
           ]),

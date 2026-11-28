@@ -31,10 +31,10 @@ void main() {
     // Fiche titre via la recherche
     await t.enterText(find.byType(TextField).first, 'SNTS');
     await settle(t);
-    await t.tap(find.text('SNTS').first);
+    await t.tap(find.widgetWithText(ListTile, 'SNTS').first);
     await waitFor(t, find.textContaining('Analyse automatique'), timeout: const Duration(seconds: 90));
     expect(find.textContaining('SONATEL'), findsWidgets);
-    await t.pageBack();
+    await t.binding.handlePopRoute();
     await settle(t);
 
     // Navigation des 5 onglets
@@ -48,7 +48,7 @@ void main() {
     await t.tap(find.textContaining('Discipline'));
     await settle(t);
     expect(find.textContaining('contrôle du risque'), findsWidgets);
-    await t.pageBack();
+    await t.binding.handlePopRoute();
     await settle(t);
 
     // Portefeuille virtuel : ouverture du dialogue d'ordre et checklist
