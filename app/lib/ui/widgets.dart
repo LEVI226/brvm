@@ -36,11 +36,13 @@ class _AnimatedPriceState extends State<AnimatedPrice> {
   Widget build(BuildContext context) {
     final upMove = _prev == null || widget.value >= _prev!;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 350),
+      duration: motion(context, 350),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(color: _flash?.withValues(alpha: .18), borderRadius: BorderRadius.circular(6)),
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
+        duration: motion(context, 240),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
         transitionBuilder: (child, a) => SlideTransition(
           position: Tween(begin: Offset(0, upMove ? .6 : -.6), end: Offset.zero).animate(a),
           child: FadeTransition(opacity: a, child: child),
@@ -135,8 +137,10 @@ class ScoreGauge extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: '${label ?? 'Score'} $score sur 100',
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: score.toDouble()),
-          duration: const Duration(milliseconds: 900),
+          // Démarre à 60 % de la valeur : la jauge « s'installe » au lieu de
+          // remonter depuis zéro à chaque affichage (vue très souvent).
+          tween: Tween(begin: score * .6, end: score.toDouble()),
+          duration: motion(context, 450),
           curve: Curves.easeOutCubic,
           builder: (c, v, _) => SizedBox(
             width: size,
@@ -151,7 +155,7 @@ class ScoreGauge extends StatelessWidget {
                   color: colorFor(v.round()),
                 ),
               ),
-              Text('${v.round()}', style: TextStyle(fontSize: size / 3.2, fontWeight: FontWeight.w800, fontFeatures: Brand.tabular)),
+              Text('$score', style: TextStyle(fontSize: size / 3.2, fontWeight: FontWeight.w800, fontFeatures: Brand.tabular)),
             ]),
           ),
         ),
@@ -172,6 +176,16 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
   void dispose() {
     c.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Animations désactivées : squelette fixe, pas de pulsation infinie.
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      c.stop();
+      c.value = 1;
+    }
   }
 
   @override
@@ -213,8 +227,9 @@ class EmptyState extends StatelessWidget {
           padding: const EdgeInsets.all(32),
           child: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 500),
-            builder: (c, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child)),
+            duration: motion(context, 280),
+            curve: Curves.easeOutCubic,
+            builder: (c, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child)),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               CircleAvatar(
                   radius: 36,

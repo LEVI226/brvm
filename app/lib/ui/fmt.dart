@@ -11,6 +11,16 @@ String fcfa(num? v, {bool sign = false}) {
 
 String n0(num? v) => v == null ? '—' : _n0.format(v.round());
 
+final _n2 = NumberFormat('#,##0.00', 'fr_FR');
+
+/// Indice avec séparateur de milliers : 12 345,67
+String n2(num? v) => v == null ? '—' : _n2.format(v);
+
+/// Durée d'animation, nulle si l'utilisateur a désactivé les animations
+/// (Android : Accessibilité > Supprimer les animations).
+Duration motion(BuildContext context, int ms) =>
+    MediaQuery.maybeDisableAnimationsOf(context) ?? false ? Duration.zero : Duration(milliseconds: ms);
+
 String pct(num? v, {int d = 2}) =>
     v == null ? '—' : '${v > 0 ? '+' : ''}${v.toStringAsFixed(d).replaceAll('.', ',')} %';
 

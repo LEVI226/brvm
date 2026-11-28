@@ -81,6 +81,15 @@ class MarketStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Injection de données de test (dev uniquement, voir lib/dev/fixtures.dart).
+  void debugSet(MarketSnapshot? m, {String? error}) {
+    market = m;
+    this.error = error;
+    offline = error != null;
+    loading = false;
+    notifyListeners();
+  }
+
   Future<void> refresh() async {
     if (loading) return;
     loading = true;

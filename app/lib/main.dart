@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'ai/llm.dart';
 import 'analysis/discipline.dart';
 import 'core/error_log.dart';
+import 'dev/fixtures.dart';
 import 'portfolio/portfolio.dart';
 import 'state.dart';
 import 'ui/market_screen.dart';
@@ -44,7 +45,15 @@ class BrvmApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         // Respecte la taille de police système, plafonnée pour garder les tableaux lisibles.
-        builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.4, child: child!),
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.4,
+          child: kDevFixtures
+              ? Stack(children: [
+                  child!,
+                  const Positioned(left: 0, right: 0, bottom: 84, child: Center(child: DevFixtureBar())),
+                ])
+              : child!,
+        ),
         home: const Home(),
       );
 }
@@ -127,6 +136,11 @@ class _HomeState extends State<Home> {
           appBar: appBar,
           body: body,
           bottomNavigationBar: NavigationBar(
+            // Écran étroit ou grande police : seul l'onglet actif affiche son libellé
+            // (sinon « Portefeuille » passe sur deux lignes).
+            labelBehavior: MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 380
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: [

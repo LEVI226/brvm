@@ -3,6 +3,22 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.2.0] — 2026-11-28
+Audit design (skills impeccable, review-animations, break-ui).
+### Corrigé
+- Petit écran / grande police : la ligne de cotation débordait (prix et variation coupés) → mise en page dédiée, nom sur une ligne.
+- En-tête : l'indice passait sur deux lignes (« 12345, / 67 ») et le mini-graphe débordait → texte réduit automatiquement, graphe flexible, séparateur de milliers.
+- Bandeau d'erreur : l'exception brute s'affichait → phrase claire, détail technique au toucher (ⓘ).
+- Marché sans cotation : affichait « Aucun titre ne correspond » → « Aucune cotation publiée » + Actualiser ; filtre vide → bouton « Tout afficher ».
+- Barre de navigation : « Portefeuille » sur deux lignes en écran étroit → libellé de l'onglet actif seulement.
+- Indice manquant : affichait 0,00 en vert → « — » neutre.
+### Animations
+- Respect du réglage Android « Supprimer les animations » (durées à zéro, squelette fixe).
+- Jauges de score : plus de remontée depuis 0 à chaque affichage (450 ms au lieu de 900 ms).
+- Étoile favori : plus d'apparition depuis une taille nulle ; état vide : entrée plus courte et discrète.
+### Dev
+- Jeux de données « pire cas / vide / un titre » (`--dart-define=BRVM_DEV=true`), absents de la version normale.
+
 ## [2.1.0] — 2026-11-28
 ### Ajouté
 - Nouveau design : thème vert/or clair & sombre, en-tête BRVM Composite avec mini-graphe 3 mois et largeur du marché, avatars par secteur, prix animés, jauges de score animées, squelettes de chargement, états vides illustrés.
