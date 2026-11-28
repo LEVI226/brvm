@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+import 'ai/llm.dart';
+import 'analysis/discipline.dart';
+import 'core/error_log.dart';
+import 'portfolio/portfolio.dart';
+import 'state.dart';
+import 'ui/market_screen.dart';
+import 'ui/news_screen.dart';
+import 'ui/portfolio_screen.dart';
+import 'ui/stock_screen.dart';
+import 'ui/theme.dart';
+import 'ui/tools_screen.dart';
+import 'ui/watch_screen.dart';
+import 'ui/widgets.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ErrorLog.instance.install();
+  await initializeDateFormatting('fr_FR');
+  await LlmConfig.instance.load();
+  await PortfolioStore.instance.load();
+  await PortfolioStore.virtual.load();
+  await JournalStore.instance.load();
+  MarketStore.instance.init(); // non bloquant : affiche le cache puis rafraîchit
+  runApp(const BrvmApp());
+}
+
+class BrvmApp extends StatelessWidget {
+  const BrvmApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'BRVM Décision',
+        debugShowCheckedModeBanner: false,
+        theme: Brand.theme(Brightness.light),
+        darkTheme: Brand.theme(Brightness.dark),
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        // Respecte la taille de police système, plafonnée pour garder les tableaux lisibles.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.4, child: child!),
+        home: const Home(),
+      );
+}
+
+class _Dest {
+  final IconData icon, selected;
+  final String label, title;
+  const _Dest(this.icon, this.selected, this.label, this.title);
+}
+
+const _dests = [
+  _Dest(Icons.candlestick_chart_outlined, Icons.candlestick_chart, 'Marché', 'Marché BRVM'),
+  _Dest(Icons.star_outline_rounded, Icons.star_rounded, 'Suivi', 'Suivi'),
+  _Dest(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Portefeuille', 'Mon portefeuille'),
+  _Dest(Icons.newspaper_outlined, Icons.newspaper, 'Actus', 'Actualités & opérations'),
+  _Dest(Icons.handyman_outlined, Icons.handyman, 'Outils', 'Outils & simulateurs'),
+];
+
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  int tab = 0;
+  String? selected; // titre ouvert dans le panneau de droite (tablette)
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 840;
+      final extended = c.maxWidth >= 1200;
+      final market = MarketScreen(
+        onSelect: wide ? (s) => setState(() => selected = s) : null,
+        selected: wide ? selected : null,
+      );
+      final pages = <Widget>[
+        wide
+            ? Row(children: [
+                SizedBox(width: extended ? 460 : 400, child: market),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: selected == null
+                        ? const EmptyState(
+                            icon: Icons.touch_app_outlined, title: 'Choisis un titre', subtitle: 'Sa fiche complète s\'affiche ici.')
+                        : StockScreen(key: ValueKey(selected), symbol: selected!),
+                  ),
+                ),
+              ])
+            : market,
+        const WatchScreen(),
+        const PortfolioScreen(),
+        const NewsScreen(),
+        const ToolsScreen(),
+      ];
+      final body = IndexedStack(index: tab, children: pages);
+      final appBar = AppBar(
+        title: Row(children: [
+          Image.asset('assets/icon/icon.png', width: 28, height: 28, semanticLabel: ''),
+          const SizedBox(width: 10),
+          Flexible(child: Text(_dests[tab].title, overflow: TextOverflow.ellipsis)),
+        ]),
+        actions: [
+          if (tab == 0)
+            ListenableBuilder(
+              listenable: MarketStore.instance,
+              builder: (c, _) => IconButton(
+                tooltip: 'Rafraîchir les cours',
+                icon: const Icon(Icons.refresh),
+                onPressed: MarketStore.instance.loading ? null : MarketStore.instance.refresh,
+              ),
+            ),
+        ],
+      );
+      if (!wide) {
+        return Scaffold(
+          appBar: appBar,
+          body: body,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: [
+              for (final d in _dests) NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
+            ],
+          ),
+        );
+      }
+      return Scaffold(
+        appBar: appBar,
+        body: Row(children: [
+          NavigationRail(
+            extended: extended,
+            selectedIndex: tab,
+            labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: [
+              for (final d in _dests) NavigationRailDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: Text(d.label)),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: body),
+        ]),
+      );
+    });
+  }
+}

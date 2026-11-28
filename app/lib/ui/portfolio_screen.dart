@@ -1,0 +1,451 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../ai/committee.dart';
+import '../ai/llm.dart';
+import '../analysis/discipline.dart';
+import '../data/social.dart';
+import '../portfolio/portfolio.dart';
+import '../state.dart';
+import 'ai_screen.dart';
+import 'social_screen.dart' show cachedSocial;
+import 'fmt.dart';
+import 'stock_screen.dart';
+
+/// Ordre simulé au dernier cours (portefeuille virtuel), avec plan de trade
+/// et checklist « Market Wizards » à l'achat.
+Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = true}) async {
+  final store = PortfolioStore.virtual;
+  final symbols = (MarketStore.instance.market?.quotes.map((q) => q.symbol).toList() ?? [])..sort();
+  String sym = symbol ?? (symbols.isNotEmpty ? symbols.first : '');
+  final qty = TextEditingController(text: '10');
+  final px0 = MarketStore.instance.prices[sym] ?? 0;
+  final stop = TextEditingController(text: (px0 * .93).toStringAsFixed(0));
+  final target = TextEditingController(text: (px0 * 1.15).toStringAsFixed(0));
+  final thesis = TextEditingController();
+  bool assume = false;
+  String? err;
+  double? pv(TextEditingController c) => double.tryParse(c.text.replaceAll(' ', '').replaceAll(',', '.'));
+  await showDialog(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      final px = MarketStore.instance.prices[sym] ?? 0;
+      final q = double.tryParse(qty.text.replaceAll(' ', '')) ?? 0;
+      final fees = q * px * store.feePct / 100;
+      final s = store.summary();
+      final capital = s.totalValue(MarketStore.instance.prices);
+      final quote = MarketStore.instance.market?.bySymbol(sym);
+      final wish = PortfolioStore.instance.wishlist.where((w) => w.symbol == sym).firstOrNull;
+      final soc = cachedSocial(SocialApi.queryFor(sym, quote?.name));
+      final check = PreTradeCheck.evaluate(
+        entry: px,
+        stop: pv(stop),
+        target: pv(target),
+        amount: q * px,
+        capital: capital,
+        riskPct: JournalStore.instance.riskPct,
+        dayChangePct: quote?.changePct,
+        wishTarget: wish?.targetPrice,
+        buzz7d: soc?.buzz.$1,
+        buzzPrev7d: soc?.buzz.$2,
+        hasThesis: thesis.text.trim().length >= 10,
+      );
+      final sc = check.score >= 70 ? Colors.green : check.score >= 50 ? Colors.orange : Colors.red;
+      return AlertDialog(
+        title: const Text('Ordre simulé (argent fictif)'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SegmentedButton<bool>(
+              segments: const [ButtonSegment(value: true, label: Text('Acheter')), ButtonSegment(value: false, label: Text('Vendre'))],
+              selected: {buy},
+              onSelectionChanged: (v) => set(() => buy = v.first),
+            ),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: symbols.contains(sym) ? sym : null,
+              items: [for (final s in symbols) DropdownMenuItem(value: s, child: Text(s))],
+              onChanged: (v) => set(() {
+                sym = v!;
+                final p = MarketStore.instance.prices[sym] ?? 0;
+                stop.text = (p * .93).toStringAsFixed(0);
+                target.text = (p * 1.15).toStringAsFixed(0);
+              }),
+            ),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                    key: const ValueKey('qty'),
+                    controller: qty,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Quantité'),
+                    onChanged: (_) => set(() {})),
+              ),
+              if (buy)
+                TextButton(
+                  onPressed: () => set(() {
+                    final r = PositionSizing.compute(
+                        capital: capital, riskPct: JournalStore.instance.riskPct, entry: px, stop: pv(stop) ?? 0, feePct: store.feePct);
+                    final maxCash = (s.cash / (px * (1 + store.feePct / 100))).floor();
+                    qty.text = '${r.qty < maxCash ? r.qty : maxCash}';
+                  }),
+                  child: Text('Taille auto (${JournalStore.instance.riskPct} %)'),
+                ),
+            ]),
+            if (buy) ...[
+              Row(children: [
+                Expanded(child: TextField(controller: stop, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Stop'), onChanged: (_) => set(() {}))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: target, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Objectif'), onChanged: (_) => set(() {}))),
+              ]),
+              TextField(controller: thesis, decoration: const InputDecoration(labelText: 'Thèse : pourquoi ce titre, maintenant ?'), onChanged: (_) => set(() {})),
+            ],
+            const SizedBox(height: 8),
+            Text('Cours : ${n0(px)} FCFA'),
+            Text('Montant : ${fcfa(q * px)}'),
+            Text('Frais simulés (${store.feePct.toStringAsFixed(2)} %) : ${fcfa(fees)}'),
+            Text('Total : ${fcfa(buy ? q * px + fees : q * px - fees)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('Liquidités virtuelles : ${fcfa(s.cash)}'),
+            if (!buy) Text('Détenus : ${n0(s.positions[sym]?.qty ?? 0)}'),
+            if (buy) ...[
+              const Divider(),
+              Row(children: [
+                const Text('Checklist Market Wizards', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Spacer(),
+                Text('${check.score}/100', style: TextStyle(color: sc, fontWeight: FontWeight.bold)),
+              ]),
+              for (final o in check.ok) Text('✅ $o', style: const TextStyle(fontSize: 12)),
+              for (final o in check.ko) Text('⚠️ $o', style: const TextStyle(fontSize: 12)),
+              if (check.score < 50)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: assume,
+                  onChanged: (v) => set(() => assume = v ?? false),
+                  title: const Text('J\'assume ce trade malgré la checklist', style: TextStyle(fontSize: 12)),
+                ),
+            ],
+            if (err != null) Text(err!, style: const TextStyle(color: Colors.red)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: px <= 0 || q <= 0 || (buy && check.score < 50 && !assume)
+                ? null
+                : () async {
+                    final e = await store.simulateOrder(sym, q, px, buy: buy);
+                    if (e != null) {
+                      set(() => err = e);
+                      return;
+                    }
+                    if (buy) {
+                      await JournalStore.instance.add(TradePlan(
+                        id: store.txs.last.id,
+                        symbol: sym,
+                        date: DateTime.now(),
+                        entry: px,
+                        stop: pv(stop) ?? 0,
+                        target: pv(target) ?? 0,
+                        qty: q,
+                        thesis: thesis.text.trim(),
+                        disciplineScore: check.score,
+                        virtual: true,
+                      ));
+                    }
+                    if (c.mounted) Navigator.pop(c);
+                  },
+            child: Text(buy ? 'Acheter' : 'Vendre'),
+          ),
+        ],
+      );
+    }),
+  );
+}
+
+Future<void> showTxDialog(BuildContext context, {String? symbol, double? price, PortfolioStore? store}) async {
+  final target = store ?? PortfolioStore.instance;
+  var type = symbol == null ? TxType.depot : TxType.achat;
+  final sym = TextEditingController(text: symbol ?? '');
+  final qty = TextEditingController();
+  final px = TextEditingController(text: price?.toStringAsFixed(0) ?? '');
+  final fees = TextEditingController(text: '0');
+  var date = DateTime.now();
+  double? p(TextEditingController c) => double.tryParse(c.text.replaceAll(' ', '').replaceAll(',', '.'));
+  final symbols = (MarketStore.instance.market?.quotes.map((q) => q.symbol).toList() ?? [])..sort();
+
+  await showDialog(
+    context: context,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      final needsSym = type == TxType.achat || type == TxType.vente || type == TxType.dividende;
+      final needsQty = type == TxType.achat || type == TxType.vente;
+      return AlertDialog(
+        title: const Text('Nouvelle opération'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<TxType>(
+              initialValue: type,
+              items: [for (final t in TxType.values) DropdownMenuItem(value: t, child: Text(txLabels[t]!))],
+              onChanged: (v) => set(() => type = v!),
+            ),
+            if (needsSym)
+              Autocomplete<String>(
+                initialValue: TextEditingValue(text: sym.text),
+                optionsBuilder: (v) => symbols.where((s) => s.startsWith(v.text.toUpperCase())),
+                onSelected: (s) => sym.text = s,
+                fieldViewBuilder: (c, ctrl, f, _) {
+                  return TextField(
+                      controller: ctrl,
+                      focusNode: f,
+                      onChanged: (v) => sym.text = v.trim().toUpperCase(),
+                      decoration: const InputDecoration(labelText: 'Symbole (ex: SNTS)'));
+                },
+              ),
+            if (needsQty)
+              TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantité')),
+            TextField(
+                controller: px,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: needsQty ? 'Prix unitaire (FCFA)' : 'Montant total (FCFA)')),
+            TextField(controller: fees, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Frais / taxes (FCFA)')),
+            const SizedBox(height: 8),
+            Row(children: [
+              Text('Date : ${dmy(date)}'),
+              TextButton(
+                  onPressed: () async {
+                    final d = await showDatePicker(context: c, firstDate: DateTime(2000), lastDate: DateTime.now(), initialDate: date);
+                    if (d != null) set(() => date = d);
+                  },
+                  child: const Text('Changer')),
+            ]),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () {
+              final price = p(px);
+              if (price == null || (needsSym && sym.text.isEmpty) || (needsQty && p(qty) == null)) return;
+              target.addTx(Tx(
+                id: DateTime.now().microsecondsSinceEpoch.toString(),
+                type: type,
+                date: date,
+                symbol: needsSym ? sym.text.trim().toUpperCase() : '',
+                qty: needsQty ? p(qty)! : 0,
+                price: price,
+                fees: p(fees) ?? 0,
+              ));
+              Navigator.pop(c);
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      );
+    }),
+  );
+}
+
+class PortfolioScreen extends StatelessWidget {
+  final PortfolioStore? storeOverride;
+  const PortfolioScreen({super.key, this.storeOverride});
+
+  Future<void> _resetDialog(BuildContext context, PortfolioStore store) async {
+    final cap = TextEditingController(text: '1000000');
+    final fee = TextEditingController(text: store.feePct.toString());
+    await showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Portefeuille virtuel'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: cap, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Capital fictif de départ (FCFA)')),
+          TextField(
+              controller: fee,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Frais par ordre (%)', helperText: 'Commission SGI + frais BRVM/DC-BR, souvent ~1 %')),
+          const SizedBox(height: 8),
+          const Text('Réinitialiser efface toutes les opérations virtuelles.', style: TextStyle(fontSize: 12)),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () {
+                final f = double.tryParse(fee.text.replaceAll(',', '.'));
+                if (f != null) store.setFeePct(f);
+                Navigator.pop(c);
+              },
+              child: const Text('Frais seulement')),
+          FilledButton(
+              onPressed: () {
+                final v = double.tryParse(cap.text.replaceAll(' ', ''));
+                final f = double.tryParse(fee.text.replaceAll(',', '.'));
+                if (f != null) store.setFeePct(f);
+                if (v != null && v > 0) store.resetVirtual(v);
+                Navigator.pop(c);
+              },
+              child: const Text('Réinitialiser')),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([storeOverride ?? PortfolioStore.instance, MarketStore.instance]),
+      builder: (context, _) {
+        final store = storeOverride ?? PortfolioStore.instance;
+        final virt = store.isVirtual;
+        final prices = MarketStore.instance.prices;
+        final s = store.summary();
+        final mv = s.marketValue(prices);
+        final gain = s.totalGain(prices);
+        final roi = s.netDeposits > 0 ? gain / s.netDeposits * 100 : null;
+        final open = s.positions.values.where((p) => p.qty > 0).toList()
+          ..sort((a, b) => (b.qty * (prices[b.symbol] ?? b.pru)).compareTo(a.qty * (prices[a.symbol] ?? a.pru)));
+
+        return Scaffold(
+          floatingActionButton: virt
+              ? FloatingActionButton.extended(
+                  onPressed: store.txs.isEmpty ? () => _resetDialog(context, store) : () => showOrderDialog(context),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: Text(store.txs.isEmpty ? 'Démarrer la simulation' : 'Ordre simulé'))
+              : FloatingActionButton.extended(
+                  onPressed: () => showTxDialog(context), icon: const Icon(Icons.add), label: const Text('Opération')),
+          body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
+            if (virt)
+              Card(
+                color: Colors.amber.withValues(alpha: .15),
+                child: ListTile(
+                  leading: const Icon(Icons.science),
+                  title: const Text('Simulateur : argent fictif, cours réels'),
+                  subtitle: Text('Frais simulés ${store.feePct.toStringAsFixed(2)} % par ordre'),
+                  trailing: TextButton(onPressed: () => _resetDialog(context, store), child: const Text('Paramètres')),
+                ),
+              ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Valeur totale (titres + liquidités)'),
+                  Text(fcfa(s.totalValue(prices)), style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 6),
+                  Text('Gain réel ${fcfa(gain, sign: true)}  (${pct(roi)})',
+                      style: TextStyle(color: changeColor(gain), fontWeight: FontWeight.w600)),
+                  const Divider(),
+                  Wrap(spacing: 18, runSpacing: 6, children: [
+                    Text('Apports nets\n${fcfa(s.netDeposits)}'),
+                    Text('Titres\n${fcfa(mv)}'),
+                    Text('Liquidités\n${fcfa(s.cash)}'),
+                    Text('+/- latentes\n${fcfa(s.unrealized(prices), sign: true)}'),
+                    Text('+/- réalisées\n${fcfa(s.realized, sign: true)}'),
+                    Text('Dividendes\n${fcfa(s.dividends)}'),
+                    Text('Frais payés\n${fcfa(s.fees)}'),
+                  ]),
+                ]),
+              ),
+            ),
+            Row(children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.groups),
+                  label: const Text('Revue IA du portefeuille'),
+                  onPressed: open.isEmpty || LlmConfig.instance.ready.isEmpty
+                      ? null
+                      : () {
+                          final ctx = '${portfolioContext(s, prices)}\n${MarketStore.instance.market != null ? marketContext(MarketStore.instance.market!) : ''}';
+                          Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => CommitteeScreen(
+                                      title: 'Portefeuille',
+                                      context: ctx,
+                                      question: 'Évalue ce portefeuille : diversification, risques, positions à renforcer/alléger, '
+                                          'et propose 3 idées d\'arbitrage concrètes sur la cote BRVM.')));
+                        },
+                ),
+              ),
+              PopupMenuButton<String>(
+                onSelected: (v) async {
+                  if (v == 'export') {
+                    await Clipboard.setData(ClipboardData(text: store.exportJson()));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sauvegarde JSON copiée dans le presse-papiers')));
+                    }
+                  } else {
+                    final d = await Clipboard.getData('text/plain');
+                    try {
+                      await store.importJson(d?.text ?? '');
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Import réussi')));
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import impossible : $e')));
+                      }
+                    }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'export', child: Text('Exporter (copier JSON)')),
+                  PopupMenuItem(value: 'import', child: Text('Importer (coller JSON)')),
+                ],
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Text('Positions', style: Theme.of(context).textTheme.titleMedium),
+            if (open.isEmpty)
+              Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(virt
+                      ? 'Touche « Démarrer la simulation » pour te donner un capital fictif, puis passe des ordres simulés. '
+                          'Appui long sur une position pour la vendre.'
+                      : 'Ajoute un dépôt puis un achat avec le bouton « Opération ».')),
+            for (final p in open)
+              Builder(builder: (context) {
+                final px = prices[p.symbol] ?? p.pru;
+                final pl = (px - p.pru) * p.qty;
+                final w = mv > 0 ? p.qty * px / mv * 100 : 0;
+                return ListTile(
+                  title: Text('${p.symbol} · ${n0(p.qty)} titres'),
+                  subtitle: Text('PRU ${n0(p.pru)} · cours ${n0(px)} · poids ${w.toStringAsFixed(1)} %'
+                      '${p.dividends > 0 ? ' · div. ${n0(p.dividends)}' : ''}'),
+                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(fcfa(p.qty * px)),
+                    Text('${fcfa(pl, sign: true)} (${pct(p.pru > 0 ? (px / p.pru - 1) * 100 : null)})',
+                        style: TextStyle(color: changeColor(pl), fontSize: 12)),
+                  ]),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: p.symbol))),
+                  onLongPress: virt ? () => showOrderDialog(context, symbol: p.symbol, buy: false) : null,
+                );
+              }),
+            if (store.alerts.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Alertes de prix', style: Theme.of(context).textTheme.titleMedium),
+              for (final a in store.alerts)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.notifications),
+                  title: Text('${a.symbol} ${a.above ? '≥' : '≤'} ${n0(a.price)} FCFA'),
+                  subtitle: Text('Cours actuel ${n0(prices[a.symbol])}'),
+                  trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => store.removeAlert(a)),
+                ),
+            ],
+            const SizedBox(height: 10),
+            Text('Historique des opérations (${store.txs.length})', style: Theme.of(context).textTheme.titleMedium),
+            for (final t in store.txs.reversed)
+              Dismissible(
+                key: ValueKey(t.id),
+                direction: DismissDirection.endToStart,
+                background: Container(color: Colors.red, alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), child: const Icon(Icons.delete, color: Colors.white)),
+                onDismissed: (_) => store.removeTx(t.id),
+                child: ListTile(
+                  dense: true,
+                  title: Text('${txLabels[t.type]} ${t.symbol} ${t.qty > 0 ? '${n0(t.qty)} × ${n0(t.price)}' : ''}'),
+                  subtitle: Text('${dmy(t.date)}${t.fees > 0 ? ' · frais ${n0(t.fees)}' : ''}'),
+                  trailing: Text(fcfa(t.gross)),
+                ),
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}

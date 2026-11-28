@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+
+import '../data/models.dart';
+import '../portfolio/portfolio.dart';
+import '../state.dart';
+import 'fmt.dart';
+import 'stock_screen.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+enum SortBy { symbol, change, volume, value }
+
+/// Ouvre une fiche titre ; en mode tablette, [onSelect] l'affiche dans le
+/// panneau de droite au lieu de pousser une page.
+typedef SelectSymbol = void Function(String symbol);
+
+class MarketScreen extends StatefulWidget {
+  final SelectSymbol? onSelect;
+  final String? selected;
+  const MarketScreen({super.key, this.onSelect, this.selected});
+  @override
+  State<MarketScreen> createState() => _MarketScreenState();
+}
+
+class _MarketScreenState extends State<MarketScreen> {
+  final search = TextEditingController();
+  String sector = '';
+  bool onlyWatch = false;
+  SortBy sort = SortBy.change;
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  void _open(String s) => widget.onSelect != null
+      ? widget.onSelect!(s)
+      : Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: s)));
+
+  static const _sortLabels = {
+    SortBy.change: 'Variation',
+    SortBy.value: 'Valeur échangée',
+    SortBy.volume: 'Volume',
+    SortBy.symbol: 'A → Z',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([MarketStore.instance, PortfolioStore.instance, search]),
+      builder: (context, _) {
+        final st = MarketStore.instance;
+        final m = st.market;
+        final query = search.text;
+        final wl = PortfolioStore.instance.watchlist;
+        final alerts = [
+          ...PortfolioStore.instance.triggeredAlerts(st.prices),
+          for (final w in PortfolioStore.instance.wishlist)
+            if ((st.prices[w.symbol] ?? double.infinity) <= w.targetPrice)
+              'Wishlist : ${w.symbol} à ${n0(st.prices[w.symbol])} ≤ cible ${n0(w.targetPrice)}',
+        ];
+        final positions = PortfolioStore.instance.summary().positions;
+        final dets = st.nextDetachments
+            .where((d) =>
+                (wl.contains(d.symbol) || positions.containsKey(d.symbol)) &&
+                (d.exDate == null || d.exDate!.difference(DateTime.now()).inDays <= 21))
+            .toList();
+        var list = [...?m?.quotes];
+        if (query.isNotEmpty) {
+          final q = query.toLowerCase();
+          list = list.where((e) => e.symbol.toLowerCase().contains(q) || e.name.toLowerCase().contains(q)).toList();
+        }
+        if (sector.isNotEmpty) list = list.where((e) => e.sector == sector).toList();
+        if (onlyWatch) list = list.where((e) => wl.contains(e.symbol)).toList();
+        switch (sort) {
+          case SortBy.symbol:
+            list.sort((a, b) => a.symbol.compareTo(b.symbol));
+          case SortBy.change:
+            list.sort((a, b) => b.changePct.compareTo(a.changePct));
+          case SortBy.volume:
+            list.sort((a, b) => b.volume.compareTo(a.volume));
+          case SortBy.value:
+            list.sort((a, b) => (b.volume * b.close).compareTo(a.volume * a.close));
+        }
+        final sectors = {...?m?.quotes.map((e) => e.sector).where((s) => s.isNotEmpty)}.toList()..sort();
+
+        return RefreshIndicator(
+          onRefresh: st.refresh,
+          child: CustomScrollView(slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: st.loading ? const LinearProgressIndicator(minHeight: 2) : const SizedBox(height: 2),
+                  ),
+                  if (st.error != null)
+                    _Banner(
+                      icon: st.offline ? Icons.cloud_off : Icons.error_outline,
+                      color: Theme.of(context).colorScheme.error,
+                      text: '${st.offline ? 'Hors-ligne — dernières données en cache. ' : ''}${st.error}',
+                    ),
+                  for (final d in dets)
+                    _Banner(
+                      icon: Icons.payments,
+                      color: Brand.up,
+                      text: '${d.symbol} détache ${n0(d.amount)} FCFA ${d.exDate == null ? '(date à préciser)' : 'le ${dmy(d.exDate)}'}',
+                      onTap: () => _open(d.symbol),
+                    ),
+                  for (final a in alerts) _Banner(icon: Icons.notifications_active, color: Colors.amber.shade800, text: a),
+                  if (m != null) _MarketHero(m, st.indexHistory),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: 'Rechercher un titre (symbole ou nom)',
+                      suffixIcon: query.isEmpty ? null : IconButton(tooltip: 'Effacer', icon: const Icon(Icons.close), onPressed: search.clear),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      FilterChip(
+                          avatar: Icon(onlyWatch ? Icons.star : Icons.star_border, size: 18, color: Colors.amber.shade700),
+                          label: Text('Favoris (${wl.length})'),
+                          selected: onlyWatch,
+                          showCheckmark: false,
+                          onSelected: (v) => setState(() => onlyWatch = v)),
+                      const SizedBox(width: 8),
+                      _MenuChip<String>(
+                        icon: Icons.category_outlined,
+                        label: sector.isEmpty ? 'Secteur' : sector,
+                        active: sector.isNotEmpty,
+                        values: {'': 'Tous les secteurs', for (final s in sectors) s: s},
+                        onSelected: (v) => setState(() => sector = v),
+                      ),
+                      const SizedBox(width: 8),
+                      _MenuChip<SortBy>(
+                        icon: Icons.sort,
+                        label: _sortLabels[sort]!,
+                        active: true,
+                        values: _sortLabels,
+                        onSelected: (v) => setState(() => sort = v),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 4),
+                ]),
+              ),
+            ),
+            if (m == null && st.loading) const SliverToBoxAdapter(child: Skeleton()),
+            if (m == null && !st.loading)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.cloud_off,
+                  title: 'Aucune donnée de marché',
+                  subtitle: 'Vérifie ta connexion puis réessaie.',
+                  action: FilledButton.icon(onPressed: st.refresh, icon: const Icon(Icons.refresh), label: const Text('Réessayer')),
+                ),
+              ),
+            if (m != null && list.isEmpty)
+              const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(icon: Icons.search_off, title: 'Aucun titre ne correspond', subtitle: 'Modifie la recherche ou les filtres.')),
+            SliverList.builder(
+              itemCount: list.length,
+              itemBuilder: (c, i) =>
+                  _QuoteTile(list[i], wl.contains(list[i].symbol), selected: widget.selected == list[i].symbol, onTap: _open),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+  final VoidCallback? onTap;
+  const _Banner({required this.icon, required this.color, required this.text, this.onTap});
+  @override
+  Widget build(BuildContext context) => Card(
+        color: color.withValues(alpha: .10),
+        child: ListTile(
+          dense: true,
+          leading: Icon(icon, color: color),
+          title: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis),
+          trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      );
+}
+
+class _MenuChip<T> extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Map<T, String> values;
+  final ValueChanged<T> onSelected;
+  const _MenuChip({required this.icon, required this.label, required this.active, required this.values, required this.onSelected});
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<T>(
+        tooltip: label,
+        onSelected: onSelected,
+        itemBuilder: (_) => [for (final e in values.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+        child: Chip(
+          avatar: Icon(icon, size: 18),
+          label: Row(mainAxisSize: MainAxisSize.min, children: [Text(label), const Icon(Icons.arrow_drop_down, size: 18)]),
+          backgroundColor: active ? Theme.of(context).colorScheme.secondaryContainer : null,
+        ),
+      );
+}
+
+/// En-tête : BRVM Composite en grand + mini-graphe 3 mois + largeur du marché.
+class _MarketHero extends StatelessWidget {
+  final MarketSnapshot m;
+  final List<Candle> hist;
+  const _MarketHero(this.m, this.hist);
+  @override
+  Widget build(BuildContext context) {
+    final c = m.indices.where((i) => i.name == 'BRVM-C').firstOrNull;
+    final others = m.indices.where((i) => i.name != 'BRVM-C').toList();
+    final up = m.quotes.where((q) => q.changePct > 0).length;
+    final down = m.quotes.where((q) => q.changePct < 0).length;
+    final flat = m.quotes.length - up - down;
+    final perf3m = hist.length > 1 ? (hist.last.close / hist.first.close - 1) * 100 : null;
+    return Semantics(
+      container: true,
+      label: 'BRVM Composite ${c?.value.toStringAsFixed(2)}, variation ${pct(c?.changePct)}',
+      child: Container(
+        margin: const EdgeInsets.only(top: 6),
+        decoration: BoxDecoration(gradient: Brand.heroGradient, borderRadius: BorderRadius.circular(20)),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(m.closed ? Icons.nightlight_round : Icons.circle, size: 10, color: m.closed ? Colors.white70 : Brand.gold),
+            const SizedBox(width: 6),
+            Expanded(
+                child: Text('${m.closed ? 'Séance fermée' : 'Séance ouverte'} · ${m.session}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12), overflow: TextOverflow.ellipsis)),
+          ]),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('BRVM Composite', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+                AnimatedPrice(c?.value ?? 0,
+                    format: (v) => v.toStringAsFixed(2).replaceAll('.', ','),
+                    style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
+                Row(children: [
+                  _HeroPill(pct(c?.changePct), (c?.changePct ?? 0) >= 0),
+                  if (perf3m != null) ...[
+                    const SizedBox(width: 8),
+                    Text('3 mois ${pct(perf3m, d: 1)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                ]),
+              ]),
+            ),
+            if (hist.length > 5)
+              SizedBox(width: 130, height: 60, child: Sparkline(hist.map((e) => e.close).toList(), color: Brand.gold, strokeWidth: 2.4)),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 18, runSpacing: 6, children: [
+            for (final i in others) _HeroStat(i.name, '${i.value.toStringAsFixed(2)}  ${pct(i.changePct)}'),
+            _HeroStat('Échangé', bigF(m.tradedValue)),
+            _HeroStat('Capitalisation', bigF(m.equityCap)),
+          ]),
+          const SizedBox(height: 10),
+          BreadthBar(up, flat, down),
+          const SizedBox(height: 4),
+          Text('$up hausses · $flat stables · $down baisses', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _HeroPill extends StatelessWidget {
+  final String t;
+  final bool up;
+  const _HeroPill(this.t, this.up);
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: (up ? Brand.up : Brand.down).withValues(alpha: .9), borderRadius: BorderRadius.circular(8)),
+        child: Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontFeatures: Brand.tabular)),
+      );
+}
+
+class _HeroStat extends StatelessWidget {
+  final String k, v;
+  const _HeroStat(this.k, this.v);
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(k, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        Text(v, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontFeatures: Brand.tabular)),
+      ]);
+}
+
+class _QuoteTile extends StatelessWidget {
+  final Quote q;
+  final bool fav;
+  final bool selected;
+  final SelectSymbol onTap;
+  const _QuoteTile(this.q, this.fav, {required this.onTap, this.selected = false});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '${q.symbol}, ${q.name}, ${n0(q.close)} francs CFA, ${q.changePct >= 0 ? 'hausse' : 'baisse'} de ${pct(q.changePct.abs())}',
+        child: ListTile(
+          selected: selected,
+          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: .5),
+          leading: TickerAvatar(q.symbol, q.sector),
+          title: Row(children: [
+            Flexible(child: Text(q.symbol, style: const TextStyle(fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis)),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: fav ? 'Retirer des favoris' : 'Ajouter aux favoris',
+              icon: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                child: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded,
+                    key: ValueKey(fav), size: 20, color: fav ? Colors.amber.shade600 : Theme.of(context).colorScheme.outline),
+              ),
+              onPressed: () => PortfolioStore.instance.toggleWatch(q.symbol),
+            ),
+          ]),
+          subtitle: Text('${q.name}\n${q.sector.isEmpty ? '' : '${q.sector} · '}Vol ${n0(q.volume)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          isThreeLine: true,
+          trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            AnimatedPrice(q.close, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 4),
+            ChangePill(q.changePct),
+          ]),
+          onTap: () => onTap(q.symbol),
+        ),
+      );
+}

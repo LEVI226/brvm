@@ -1,0 +1,14 @@
+# secrets — ne jamais versionner
+**/key.properties
+**/*.jks
+**/*.keystore
+**/.env
+brvm_bot/
+
+# artefacts
+releases/
+*.apk
+*.aab
+collector/data/
+collector/collect.log
+**/__pycache__/

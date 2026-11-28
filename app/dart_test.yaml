@@ -1,0 +1,6 @@
+tags:
+  live:
+    description: Tests qui interrogent les vraies sources (brvm.org, sikafinance, presse, YouTube).
+    timeout: 3x
+  ollama:
+    description: Nécessite un serveur Ollama local sur :11434.
