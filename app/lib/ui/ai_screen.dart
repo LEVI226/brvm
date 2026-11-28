@@ -22,14 +22,25 @@ class Md extends StatelessWidget {
 
 Widget providerPicker(Provider value, ValueChanged<Provider> onChanged) {
   final ready = LlmConfig.instance.ready;
-  return DropdownButton<Provider>(
-    value: ready.contains(value) ? value : (ready.isNotEmpty ? ready.first : value),
-    items: [
-      for (final p in ready)
-        DropdownMenuItem(value: p, child: Text('${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}')),
-      if (ready.isEmpty) DropdownMenuItem(value: value, child: const Text('Configure une clé API')),
-    ],
-    onChanged: (v) => v == null ? null : onChanged(v),
+  if (ready.isEmpty) {
+    return const Chip(avatar: Icon(Icons.key_off_outlined, size: 18), label: Text('Pas de clé IA'));
+  }
+  // Largeur bornée + texte tronqué : le nom de modèle peut être très long
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 260),
+    child: DropdownButton<Provider>(
+      isDense: true,
+      isExpanded: true,
+      value: ready.contains(value) ? value : ready.first,
+      items: [
+        for (final p in ready)
+          DropdownMenuItem(
+              value: p,
+              child: Text('${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) => v == null ? null : onChanged(v),
+    ),
   );
 }
 
@@ -61,9 +72,12 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
       // le fournisseur par défaut préside s'il est sélectionné
       final d = LlmConfig.instance.defaultProvider;
       if (provs.remove(d)) provs.insert(0, d);
-      final r = await Committee.run(widget.context, provs,
-          question: widget.question ?? 'Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?',
-          onMember: (m) => mounted ? setState(() => members.add(m)) : null);
+      final r = await Committee.run(
+        widget.context,
+        provs,
+        question: widget.question ?? 'Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?',
+        onMember: (m) => mounted ? setState(() => members.add(m)) : null,
+      );
       verdict = r.verdict;
     } catch (e) {
       error = '$e';
@@ -76,58 +90,72 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
     final ready = LlmConfig.instance.ready;
     return Scaffold(
       appBar: AppBar(title: Text('Comité IA · ${widget.title}')),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        const Text('4 membres (Value, Dividendes, Technique, Risque) répartis sur les modèles choisis, puis un président tranche.'),
-        const SizedBox(height: 6),
-        if (ready.isEmpty) const Text('⚠️ Aucune clé API configurée : va dans Réglages.', style: TextStyle(color: Colors.red)),
-        Wrap(spacing: 6, children: [
-          for (final p in ready)
-            FilterChip(
-              label: Text(providerLabels[p]!.split(' ').first),
-              selected: selected.contains(p),
-              onSelected: (v) => setState(() => v ? selected.add(p) : selected.remove(p)),
-            ),
-        ]),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: running || selected.isEmpty ? null : _run,
-          icon: running ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.play_arrow),
-          label: Text(running ? 'Délibération…' : 'Lancer le comité'),
-        ),
-        ExpansionTile(
-          title: const Text('Données envoyées aux modèles'),
-          children: [SelectableText(widget.context, style: const TextStyle(fontSize: 11, fontFamily: 'monospace'))],
-        ),
-        if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-        if (verdict != null)
-          Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Text('🏁 Verdict du président', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const Spacer(),
-                  IconButton(
-                      icon: const Icon(Icons.copy),
-                      onPressed: () => Clipboard.setData(ClipboardData(text: verdict!))),
-                ]),
-                Md(verdict!),
-              ]),
-            ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          const Text('4 membres (Value, Dividendes, Technique, Risque) répartis sur les modèles choisis, puis un président tranche.'),
+          const SizedBox(height: 6),
+          if (ready.isEmpty) const Text('⚠️ Aucune clé API configurée : va dans Réglages.', style: TextStyle(color: Colors.red)),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final p in ready)
+                FilterChip(
+                  label: Text(providerLabels[p]!.split(' ').first),
+                  selected: selected.contains(p),
+                  onSelected: (v) => setState(() => v ? selected.add(p) : selected.remove(p)),
+                ),
+            ],
           ),
-        for (final m in members)
-          Card(
-            child: ExpansionTile(
-              initiallyExpanded: verdict == null,
-              leading: Text(m.persona.emoji, style: const TextStyle(fontSize: 22)),
-              title: Text(m.persona.name),
-              subtitle: Text(providerLabels[m.provider]!),
-              childrenPadding: const EdgeInsets.all(12),
-              children: [m.error ? Text(m.text, style: const TextStyle(color: Colors.red)) : Md(m.text)],
-            ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: running || selected.isEmpty ? null : _run,
+            icon: running
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.play_arrow),
+            label: Text(running ? 'Délibération…' : 'Lancer le comité'),
           ),
-      ]),
+          ExpansionTile(
+            title: const Text('Données envoyées aux modèles'),
+            children: [SelectableText(widget.context, style: const TextStyle(fontSize: 11, fontFamily: 'monospace'))],
+          ),
+          if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+          if (verdict != null)
+            Card(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('🏁 Verdict du président', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.copy),
+                          onPressed: () => Clipboard.setData(ClipboardData(text: verdict!)),
+                        ),
+                      ],
+                    ),
+                    Md(verdict!),
+                  ],
+                ),
+              ),
+            ),
+          for (final m in members)
+            Card(
+              child: ExpansionTile(
+                initiallyExpanded: verdict == null,
+                leading: Text(m.persona.emoji, style: const TextStyle(fontSize: 22)),
+                title: Text(m.persona.name),
+                subtitle: Text(providerLabels[m.provider]!),
+                childrenPadding: const EdgeInsets.all(12),
+                children: [m.error ? Text(m.text, style: const TextStyle(color: Colors.red)) : Md(m.text)],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -164,7 +192,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (includeMarket && st.dividends.isNotEmpty && widget.extraContext == null) {
       b.writeln('### Calendrier dividendes récent');
       for (final d in st.dividends.take(60)) {
-        b.writeln('${d.symbol} net ${d.netAmount} FCFA rdt ${d.yieldPct}% détach. ${d.exDate?.toIso8601String().substring(0, 10)} ${d.status}');
+        b.writeln(
+          '${d.symbol} net ${d.netAmount} FCFA rdt ${d.yieldPct}% détach. ${d.exDate?.toIso8601String().substring(0, 10)} ${d.status}',
+        );
       }
     }
     if (includePortfolio) b.writeln(portfolioContext(PortfolioStore.instance.summary(), st.prices));
@@ -190,67 +220,112 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final body = Column(children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-          providerPicker(provider, (p) => setState(() => provider = p)),
-          if (widget.extraContext == null)
-            FilterChip(label: const Text('Données marché'), selected: includeMarket, onSelected: (v) => setState(() => includeMarket = v)),
-          FilterChip(label: const Text('Mon portefeuille'), selected: includePortfolio, onSelected: (v) => setState(() => includePortfolio = v)),
-          if (msgs.isNotEmpty) IconButton(icon: const Icon(Icons.delete_sweep), onPressed: () => setState(msgs.clear)),
-        ]),
-      ),
-      Expanded(
-        child: msgs.isEmpty
-            ? ListView(padding: const EdgeInsets.all(12), children: [
-                const Text('Pose une question — les cours du jour, les dividendes et ton portefeuille sont joints automatiquement.'),
-                const SizedBox(height: 8),
-                for (final s in suggestions) ActionChip(label: Text(s), onPressed: () => _send(s)),
-              ])
-            : ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: msgs.length,
-                itemBuilder: (c, i) {
-                  final m = msgs[i];
-                  final me = m.role == 'user';
-                  return Align(
-                    alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      padding: const EdgeInsets.all(10),
-                      constraints: const BoxConstraints(maxWidth: 680),
-                      decoration: BoxDecoration(
-                        color: me ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: me ? SelectableText(m.content) : Md(m.content),
-                    ),
-                  );
-                },
+    final body = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              providerPicker(provider, (p) => setState(() => provider = p)),
+              if (widget.extraContext == null)
+                FilterChip(
+                  label: const Text('Données marché'),
+                  selected: includeMarket,
+                  onSelected: (v) => setState(() => includeMarket = v),
+                ),
+              FilterChip(
+                label: const Text('Mon portefeuille'),
+                selected: includePortfolio,
+                onSelected: (v) => setState(() => includePortfolio = v),
               ),
-      ),
-      if (busy) const LinearProgressIndicator(),
-      SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                controller: ctrl,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: const InputDecoration(hintText: 'Ta question…', border: OutlineInputBorder(), isDense: true),
-              ),
-            ),
-            IconButton(icon: const Icon(Icons.send), onPressed: busy ? null : _send),
-          ]),
+              if (msgs.isNotEmpty) IconButton(icon: const Icon(Icons.delete_sweep), onPressed: () => setState(msgs.clear)),
+            ],
+          ),
         ),
-      ),
-    ]);
+        Expanded(
+          child: msgs.isEmpty
+              ? ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    const Text('Pose une question — les cours du jour, les dividendes et ton portefeuille sont joints automatiquement.'),
+                    const SizedBox(height: 8),
+                    if (LlmConfig.instance.ready.isEmpty)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.key_outlined),
+                          title: const Text('Aucune clé API configurée'),
+                          subtitle: const Text(
+                            'Ajoute une clé Claude, OpenAI, Gemini, Grok ou ton Ollama local dans Outils › Réglages. '
+                            'Le reste de l’app fonctionne sans IA.',
+                          ),
+                        ),
+                      ),
+                    // Suggestions : cartes pleine largeur (les chips débordaient sur les phrases longues)
+                    for (final s in suggestions)
+                      Card(
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.chat_bubble_outline, size: 20),
+                          title: Text(s),
+                          enabled: LlmConfig.instance.ready.isNotEmpty,
+                          onTap: () => _send(s),
+                        ),
+                      ),
+                  ],
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: msgs.length,
+                  itemBuilder: (c, i) {
+                    final m = msgs[i];
+                    final me = m.role == 'user';
+                    return Align(
+                      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.all(10),
+                        constraints: const BoxConstraints(maxWidth: 680),
+                        decoration: BoxDecoration(
+                          color: me
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : Theme.of(context).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: me ? SelectableText(m.content) : Md(m.content),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: ctrl,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                    decoration: const InputDecoration(hintText: 'Ta question…', border: OutlineInputBorder(), isDense: true),
+                  ),
+                ),
+                IconButton(icon: const Icon(Icons.send), onPressed: busy ? null : _send),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
     if (widget.embedded) return body;
-    return Scaffold(appBar: AppBar(title: Text('IA · ${widget.title}')), body: body);
+    return Scaffold(
+      appBar: AppBar(title: Text('IA · ${widget.title}')),
+      body: body,
+    );
   }
 }

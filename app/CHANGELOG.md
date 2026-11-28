@@ -3,6 +3,17 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.4.0] — 2026-11-28
+Recette bout-en-bout : `integration_test/tour_test.dart` parcourt **53 écrans et dialogues** (marché, fiche, Suivi, Portefeuille + 5 types d'opération, 6 onglets Actus, 13 outils, réglages), capture chaque écran et relève tout débordement — en taille normale ET en 320 dp + police 130 %.
+### Corrigé
+- Dialogue « Nouvelle opération » : champs collés et sans aide → espacement, type explicité, quantité + prix côte à côte, frais seulement quand ils s'appliquent (IRVM pour un dividende), total calculé en direct, erreurs explicites au lieu d'un bouton qui ne fait rien.
+- Fiche titre : 8 boutons de période coupés en grande police → chips défilantes ; titre d'analyse qui se repliait ; libellés de boutons coupés.
+- Portefeuille : chiffres en escalier → grille 2 colonnes alignée ; bouton « Revue IA » tronqué.
+- Portefeuille virtuel : bandeau « Paramètres » écrasé, dialogue de paramètres qui débordait de 74 px.
+- Ordre simulé, wishlist, alerte de prix, calculateur, projection, backtest : espacements, unités en suffixe (FCFA, %), libellés courts.
+- Onglets Suivi / Discipline défilants ; menu de tri ; assistant IA sans clé (débordement de 270 px) → message clair « Pas de clé IA ».
+- Thème : boutons segmentés compacts, dialogues aux bords arrondis et marges réduites sur petit écran.
+
 ## [2.3.2] — 2026-11-28
 ### Modifié (inspiré de Daba Finance)
 - Actus / OPV / Annonces : la barre « Filtrer » (180 px, plus haute que les chips, mal alignée) est remplacée par une recherche pleine largeur + une rangée de chips défilante (Mes titres, types d'annonce) — plus de menu déroulant.

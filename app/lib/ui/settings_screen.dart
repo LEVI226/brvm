@@ -66,65 +66,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-        Text('Fournisseurs IA', style: Theme.of(context).textTheme.titleLarge),
-        const Text('Les clés sont stockées chiffrées sur l\'appareil (Keystore/Keychain) et envoyées uniquement au fournisseur choisi.'),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<Provider>(
-          initialValue: cfg.defaultProvider,
-          decoration: const InputDecoration(labelText: 'Fournisseur par défaut / président du comité'),
-          items: [for (final p in Provider.values) DropdownMenuItem(value: p, child: Text(providerLabels[p]!))],
-          onChanged: (v) => cfg.defaultProvider = v!,
-        ),
-        for (final p in Provider.values)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(12),
+    children: [
+      Text('Fournisseurs IA', style: Theme.of(context).textTheme.titleLarge),
+      const Text('Les clés sont stockées chiffrées sur l\'appareil (Keystore/Keychain) et envoyées uniquement au fournisseur choisi.'),
+      const SizedBox(height: 8),
+      const SizedBox(height: 4),
+      DropdownButtonFormField<Provider>(
+        initialValue: cfg.defaultProvider,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'IA par défaut', helperText: 'Préside aussi le comité IA'),
+        items: [
+          for (final p in Provider.values)
+            DropdownMenuItem(value: p, child: Text(providerLabels[p]!, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) => cfg.defaultProvider = v!,
+      ),
+      for (final p in Provider.values)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
                 Text(providerLabels[p]!, style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (p == Provider.custom)
                   TextField(
-                      controller: baseCtrl,
-                      decoration: const InputDecoration(
-                          labelText: 'Base URL (ex: http://192.168.1.10:11434/v1 pour Ollama, https://openrouter.ai/api/v1)')),
+                    controller: baseCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Adresse (Base URL)',
+                      hintText: 'http://192.168.1.10:11434/v1',
+                      helperText: 'Ollama sur ton PC, OpenRouter : https://openrouter.ai/api/v1',
+                      helperMaxLines: 2,
+                    ),
+                  ),
                 TextField(
                   controller: keyCtrl[p],
                   obscureText: true,
                   decoration: InputDecoration(labelText: p == Provider.custom ? 'Clé API (optionnelle)' : 'Clé API'),
                 ),
-                Row(children: [
-                  Expanded(child: TextField(controller: modelCtrl[p], decoration: const InputDecoration(labelText: 'Modèle'))),
-                  TextButton(onPressed: () => _list(p), child: const Text('Lister')),
-                  TextButton(onPressed: () => _test(p), child: const Text('Tester')),
-                ]),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: modelCtrl[p],
+                        decoration: const InputDecoration(labelText: 'Modèle'),
+                      ),
+                    ),
+                    IconButton(tooltip: 'Lister les modèles', onPressed: () => _list(p), icon: const Icon(Icons.list_alt)),
+                    IconButton(tooltip: 'Tester la clé', onPressed: () => _test(p), icon: const Icon(Icons.play_circle_outline)),
+                  ],
+                ),
                 if (testing[p] != null) Text(testing[p]!, maxLines: 4, overflow: TextOverflow.ellipsis),
-              ]),
+              ],
             ),
           ),
-        const SizedBox(height: 12),
-        Text('Données', style: Theme.of(context).textTheme.titleLarge),
-        DropdownButtonFormField<int>(
-          initialValue: minutes,
-          decoration: const InputDecoration(labelText: 'Rafraîchissement automatique'),
-          items: const [
-            DropdownMenuItem(value: 0, child: Text('Manuel')),
-            DropdownMenuItem(value: 5, child: Text('5 min')),
-            DropdownMenuItem(value: 15, child: Text('15 min')),
-            DropdownMenuItem(value: 60, child: Text('1 h')),
-          ],
-          onChanged: (v) => minutes = v!,
         ),
-        TextField(
-          controller: proxyCtrl,
-          decoration: InputDecoration(
-              labelText: 'Proxy CORS (uniquement version Web)',
-              helperText: kIsWeb ? 'Requis dans un navigateur. Ex: https://corsproxy.io/?url=' : 'Laisser vide sur Android/iOS/Windows'),
+      const SizedBox(height: 12),
+      Text('Données', style: Theme.of(context).textTheme.titleLarge),
+      DropdownButtonFormField<int>(
+        initialValue: minutes,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Rafraîchissement automatique'),
+        items: const [
+          DropdownMenuItem(value: 0, child: Text('Manuel')),
+          DropdownMenuItem(value: 5, child: Text('5 min')),
+          DropdownMenuItem(value: 15, child: Text('15 min')),
+          DropdownMenuItem(value: 60, child: Text('1 h')),
+        ],
+        onChanged: (v) => minutes = v!,
+      ),
+      TextField(
+        controller: proxyCtrl,
+        decoration: InputDecoration(
+          labelText: 'Proxy CORS (uniquement version Web)',
+          helperText: kIsWeb ? 'Requis dans un navigateur. Ex: https://corsproxy.io/?url=' : 'Laisser vide sur Android/iOS/Windows',
         ),
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('Enregistrer')),
-        const SizedBox(height: 16),
-        Card(
-          child: Column(children: [
+      ),
+      const SizedBox(height: 16),
+      FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('Enregistrer')),
+      const SizedBox(height: 16),
+      Card(
+        child: Column(
+          children: [
             ListTile(
               leading: const Icon(Icons.bug_report_outlined),
               title: const Text('Journal des erreurs'),
@@ -137,13 +163,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: const Text('Version'),
               subtitle: Text(ErrorLog.instance.version.isEmpty ? '—' : ErrorLog.instance.version),
             ),
-          ]),
+          ],
         ),
-        const SizedBox(height: 24),
-        const Text(
-            'BRVM Décision — usage personnel. Données publiques brvm.org et sikafinance.com ; '
-            'leur exactitude n\'est pas garantie. Les analyses IA et le score sont des aides à la décision, '
-            'pas des conseils en investissement.',
-            style: TextStyle(fontSize: 12, color: Colors.grey)),
-      ]);
+      ),
+      const SizedBox(height: 24),
+      const Text(
+        'BRVM Décision — usage personnel. Données publiques brvm.org et sikafinance.com ; '
+        'leur exactitude n\'est pas garantie. Les analyses IA et le score sont des aides à la décision, '
+        'pas des conseils en investissement.',
+        style: TextStyle(fontSize: 12, color: Colors.grey),
+      ),
+    ],
+  );
 }

@@ -270,7 +270,13 @@ class _MenuChip<T> extends StatelessWidget {
     itemBuilder: (_) => [for (final e in values.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
     child: Chip(
       avatar: Icon(icon, size: 18),
-      label: Row(mainAxisSize: MainAxisSize.min, children: [Text(label), const Icon(Icons.arrow_drop_down, size: 18)]),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
       backgroundColor: active ? Theme.of(context).colorScheme.secondaryContainer : null,
     ),
   );
@@ -392,7 +398,16 @@ class _HeroPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(color: (v == null || v == 0 ? Colors.white24 : v! > 0 ? Brand.up : Brand.down).withValues(alpha: .9), borderRadius: BorderRadius.circular(8)),
+    decoration: BoxDecoration(
+      color:
+          (v == null || v == 0
+                  ? Colors.white24
+                  : v! > 0
+                  ? Brand.up
+                  : Brand.down)
+              .withValues(alpha: .9),
+      borderRadius: BorderRadius.circular(8),
+    ),
     child: Text(
       t,
       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontFeatures: Brand.tabular),

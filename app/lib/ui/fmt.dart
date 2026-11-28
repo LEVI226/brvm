@@ -21,8 +21,7 @@ String n2(num? v) => v == null ? '—' : _n2.format(v);
 Duration motion(BuildContext context, int ms) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false ? Duration.zero : Duration(milliseconds: ms);
 
-String pct(num? v, {int d = 2}) =>
-    v == null ? '—' : '${v > 0 ? '+' : ''}${v.toStringAsFixed(d).replaceAll('.', ',')} %';
+String pct(num? v, {int d = 2}) => v == null ? '—' : '${v > 0 ? '+' : ''}${v.toStringAsFixed(d).replaceAll('.', ',')} %';
 
 String bigF(num? v) {
   if (v == null) return '—';
@@ -35,7 +34,7 @@ String bigF(num? v) {
 Color changeColor(num? v) => v == null || v == 0
     ? const Color(0xFF94A3B8)
     : v > 0
-        ? const Color(0xFF16A34A)
-        : const Color(0xFFDC2626);
+    ? const Color(0xFF16A34A)
+    : const Color(0xFFDC2626);
 
 String dmy(DateTime? d) => d == null ? '—' : DateFormat('dd/MM/yyyy').format(d);

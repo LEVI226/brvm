@@ -462,6 +462,7 @@ class _DetachmentsState extends State<_Detachments> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: SegmentedButton<int>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: 0, label: Text('À venir')),
                 ButtonSegment(value: 1, label: Text('Exercice')),
