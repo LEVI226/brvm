@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/llm.dart';
+import 'ai/on_device.dart';
 import 'alerts/background.dart';
 import 'alerts/channels.dart';
 import 'analysis/discipline.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ErrorLog.instance.install();
   await initializeDateFormatting('fr_FR');
+  await OnDeviceAi.instance.load();
   await LlmConfig.instance.load();
   await PortfolioStore.instance.load();
   await PortfolioStore.virtual.load();

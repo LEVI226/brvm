@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../ai/llm.dart';
+import 'local_ai_card.dart';
 import '../core/error_log.dart';
 import '../data/brvm_api.dart';
 import '../state.dart';
@@ -23,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _save() async {
     for (final p in Provider.values) {
+      if (p == Provider.local) continue;
       cfg.keys[p] = keyCtrl[p]!.text.trim();
       cfg.models[p] = modelCtrl[p]!.text.trim().isEmpty ? defaultModels[p]! : modelCtrl[p]!.text.trim();
     }
@@ -83,7 +85,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         onChanged: (v) => cfg.defaultProvider = v!,
       ),
-      for (final p in Provider.values)
+      LocalAiCard(onTest: () => _test(Provider.local), testResult: testing[Provider.local]),
+      for (final p in Provider.values.where((p) => p != Provider.local))
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),

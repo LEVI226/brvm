@@ -3,6 +3,15 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.5.0] — 2026-11-29
+### Ajouté
+- **IA sur le téléphone** (gratuite, sans clé, hors-ligne) : Réglages › « IA sur le téléphone » télécharge Gemma 4 E2B (2,6 Go, conseillé) ou Qwen3 0.6B (345 Mo, dépannage), avec progression, annulation et suppression. Utilisable dans le chat et le comité IA (fournisseur « Sur le téléphone »). Moteur LiteRT-LM de Google via `flutter_edge_ai`. Interrupteur GPU (désactivé par défaut).
+### Modifié
+- Android 11 minimum (exigence du moteur embarqué) ; APK arm64 : 21 → 44 Mo.
+- Téléchargement des modèles en service de premier plan `dataSync` (sinon Android coupait l'app au lancement du téléchargement).
+### Tests
+- `integration_test/on_device_test.dart` (appareil arm64) et `test/on_device_host_test.dart` (même moteur sur PC) : Gemma 4 E2B répond juste (« SAFC … +7,4 % ») en 2,7 s sur CPU PC ; Qwen3 0.6B se trompe de titre.
+
 ## [2.4.1] — 2026-11-28
 ### Corrigé
 - IA : les erreurs des fournisseurs sont expliquées en français (crédit épuisé, clé refusée, modèle introuvable, trop de requêtes) au lieu du message HTTP brut en anglais.

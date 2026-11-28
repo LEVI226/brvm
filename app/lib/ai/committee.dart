@@ -14,18 +14,34 @@ class Persona {
 }
 
 const personas = [
-  Persona('value', 'Analyste Value', '🏛️',
-      "Cadre Graham/Buffett : marge de sécurité, qualité du métier, avantage concurrentiel durable, "
-          "valorisation (PER, rendement, prix vs plus bas/plus haut 52 semaines). Tu te méfies du momentum."),
-  Persona('dividend', 'Chasseur de Dividendes', '💰',
-      "Investisseur de rendement BRVM : régularité et soutenabilité du dividende, rendement net après IRVM, "
-          "calendrier de détachement, risque de coupe. La BRVM est un marché de rendement."),
-  Persona('tech', 'Analyste Technique', '📈',
-      "Tendance (MM20/50/200), momentum, RSI, volumes et liquidité. Tu donnes des niveaux d'entrée, "
-          "de stop et d'objectif chiffrés. Rappelle que la liquidité BRVM est faible (limites de variation ±7,5 %)."),
-  Persona('risk', 'Risk Manager', '🛡️',
-      "Tu cherches ce qui peut mal tourner : risque pays/souverain UEMOA, concentration du portefeuille, "
-          "liquidité (capacité à sortir), volatilité, drawdown, gouvernance, risque sectoriel. Tu proposes une taille de position max."),
+  Persona(
+    'value',
+    'Analyste Value',
+    '🏛️',
+    "Cadre Graham/Buffett : marge de sécurité, qualité du métier, avantage concurrentiel durable, "
+        "valorisation (PER, rendement, prix vs plus bas/plus haut 52 semaines). Tu te méfies du momentum.",
+  ),
+  Persona(
+    'dividend',
+    'Chasseur de Dividendes',
+    '💰',
+    "Investisseur de rendement BRVM : régularité et soutenabilité du dividende, rendement net après IRVM, "
+        "calendrier de détachement, risque de coupe. La BRVM est un marché de rendement.",
+  ),
+  Persona(
+    'tech',
+    'Analyste Technique',
+    '📈',
+    "Tendance (MM20/50/200), momentum, RSI, volumes et liquidité. Tu donnes des niveaux d'entrée, "
+        "de stop et d'objectif chiffrés. Rappelle que la liquidité BRVM est faible (limites de variation ±7,5 %).",
+  ),
+  Persona(
+    'risk',
+    'Risk Manager',
+    '🛡️',
+    "Tu cherches ce qui peut mal tourner : risque pays/souverain UEMOA, concentration du portefeuille, "
+        "liquidité (capacité à sortir), volatilité, drawdown, gouvernance, risque sectoriel. Tu proposes une taille de position max.",
+  ),
 ];
 
 const _guard =
@@ -47,8 +63,10 @@ String buildStockContext({
   final b = StringBuffer();
   b.writeln('### Titre $symbol ${quote != null ? '— ${quote.name} (${quote.sector}, ${quote.country})' : ''}');
   if (quote != null) {
-    b.writeln('Séance: cours ${quote.close.toStringAsFixed(0)} FCFA, variation ${quote.changePct.toStringAsFixed(2)} %, '
-        'volume ${quote.volume.toStringAsFixed(0)}, veille ${quote.previous.toStringAsFixed(0)}');
+    b.writeln(
+      'Séance: cours ${quote.close.toStringAsFixed(0)} FCFA, variation ${quote.changePct.toStringAsFixed(2)} %, '
+      'volume ${quote.volume.toStringAsFixed(0)}, veille ${quote.previous.toStringAsFixed(0)}',
+    );
   }
   b.writeln(ind.toPrompt());
   if (candles.isNotEmpty) {
@@ -62,7 +80,9 @@ String buildStockContext({
   }
   final dv = dividends.where((d) => d.symbol == symbol).toList();
   if (dv.isNotEmpty) {
-    b.writeln('Dividendes: ${dv.map((d) => '${d.exDate?.toIso8601String().substring(0, 10)} net ${d.netAmount} FCFA (rdt ${d.yieldPct} %, ${d.status})').join(' | ')}');
+    b.writeln(
+      'Dividendes: ${dv.map((d) => '${d.exDate?.toIso8601String().substring(0, 10)} net ${d.netAmount} FCFA (rdt ${d.yieldPct} %, ${d.status})').join(' | ')}',
+    );
   } else {
     b.writeln('Dividendes: aucun dans le calendrier récent chargé.');
   }
@@ -70,13 +90,17 @@ String buildStockContext({
     b.writeln(marketContext(market, short: true));
     if (quote != null && quote.sector.isNotEmpty) {
       final peers = market.quotes.where((q) => q.sector == quote.sector && q.symbol != symbol);
-      b.writeln('Pairs du secteur: ${peers.map((q) => '${q.symbol} ${q.close.toStringAsFixed(0)} (${q.changePct.toStringAsFixed(1)}%)').join(', ')}');
+      b.writeln(
+        'Pairs du secteur: ${peers.map((q) => '${q.symbol} ${q.close.toStringAsFixed(0)} (${q.changePct.toStringAsFixed(1)}%)').join(', ')}',
+      );
     }
   }
   final pos = pf.positions[symbol];
-  b.writeln(pos != null && pos.qty > 0
-      ? 'Position actuelle: ${pos.qty.toStringAsFixed(0)} titres, PRU ${pos.pru.toStringAsFixed(0)} FCFA'
-      : 'Position actuelle: aucune.');
+  b.writeln(
+    pos != null && pos.qty > 0
+        ? 'Position actuelle: ${pos.qty.toStringAsFixed(0)} titres, PRU ${pos.pru.toStringAsFixed(0)} FCFA'
+        : 'Position actuelle: aucune.',
+  );
   b.writeln('Trésorerie disponible: ${pf.cash.toStringAsFixed(0)} FCFA');
   return b.toString();
 }
@@ -89,7 +113,9 @@ String marketContext(MarketSnapshot m, {bool short = false}) {
   if (!short) {
     b.writeln('Symbole|Nom|Secteur|Cours|Var%|Volume');
     for (final q in m.quotes) {
-      b.writeln('${q.symbol}|${q.name}|${q.sector}|${q.close.toStringAsFixed(0)}|${q.changePct.toStringAsFixed(2)}|${q.volume.toStringAsFixed(0)}');
+      b.writeln(
+        '${q.symbol}|${q.name}|${q.sector}|${q.close.toStringAsFixed(0)}|${q.changePct.toStringAsFixed(2)}|${q.volume.toStringAsFixed(0)}',
+      );
     }
   }
   return b.toString();
@@ -99,11 +125,15 @@ String portfolioContext(PortfolioSummary pf, Map<String, double> prices) {
   final b = StringBuffer('### Mon portefeuille\n');
   for (final p in pf.positions.values.where((p) => p.qty > 0)) {
     final px = prices[p.symbol] ?? p.pru;
-    b.writeln('${p.symbol}: ${p.qty.toStringAsFixed(0)} titres, PRU ${p.pru.toStringAsFixed(0)}, cours ${px.toStringAsFixed(0)}, '
-        'P/L latente ${((px - p.pru) * p.qty).toStringAsFixed(0)} FCFA, dividendes reçus ${p.dividends.toStringAsFixed(0)}');
+    b.writeln(
+      '${p.symbol}: ${p.qty.toStringAsFixed(0)} titres, PRU ${p.pru.toStringAsFixed(0)}, cours ${px.toStringAsFixed(0)}, '
+      'P/L latente ${((px - p.pru) * p.qty).toStringAsFixed(0)} FCFA, dividendes reçus ${p.dividends.toStringAsFixed(0)}',
+    );
   }
-  b.writeln('Trésorerie ${pf.cash.toStringAsFixed(0)} | Apports nets ${pf.netDeposits.toStringAsFixed(0)} | '
-      'Gain total ${pf.totalGain(prices).toStringAsFixed(0)} FCFA');
+  b.writeln(
+    'Trésorerie ${pf.cash.toStringAsFixed(0)} | Apports nets ${pf.netDeposits.toStringAsFixed(0)} | '
+    'Gain total ${pf.totalGain(prices).toStringAsFixed(0)} FCFA',
+  );
   return b.toString();
 }
 
@@ -124,27 +154,28 @@ class CommitteeResult {
 
 class Committee {
   /// [providers] : fournisseurs attribués en tourniquet aux membres.
-  static Future<CommitteeResult> run(String context, List<Provider> providers,
-      {String question = 'Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?',
-      void Function(MemberOpinion)? onMember}) async {
+  static Future<CommitteeResult> run(
+    String context,
+    List<Provider> providers, {
+    String question = 'Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?',
+    void Function(MemberOpinion)? onMember,
+  }) async {
     if (providers.isEmpty) throw Exception('Aucun fournisseur IA configuré (Réglages).');
     final futures = <Future<MemberOpinion>>[];
     // Un modèle local (Ollama) traite mieux les requêtes une par une.
-    final sequential = providers.length == 1 && providers.first == Provider.custom;
+    final sequential = providers.length == 1 && (providers.first == Provider.custom || providers.first == Provider.local);
     for (var i = 0; i < personas.length; i++) {
       final p = personas[i];
       final prov = providers[i % providers.length];
       if (sequential && futures.isNotEmpty) await futures.last;
       futures.add(() async {
         try {
-          final t = await LlmClient.chat(
-              prov,
-              '$_guard\n\nTon rôle: ${p.name}. ${p.lens}',
-              [
-                ChatMsg('user',
-                    '$context\n\nQuestion: $question\n\nFormat:\n**Note /10**\n**Thèse** (3 puces)\n**Ce qui tuerait la thèse** (2 puces)\n**Vote**: ACHETER / RENFORCER / CONSERVER / ALLÉGER / ÉVITER — avec condition éventuelle')
-              ],
-              maxTokens: 900);
+          final t = await LlmClient.chat(prov, '$_guard\n\nTon rôle: ${p.name}. ${p.lens}', [
+            ChatMsg(
+              'user',
+              '$context\n\nQuestion: $question\n\nFormat:\n**Note /10**\n**Thèse** (3 puces)\n**Ce qui tuerait la thèse** (2 puces)\n**Vote**: ACHETER / RENFORCER / CONSERVER / ALLÉGER / ÉVITER — avec condition éventuelle',
+            ),
+          ], maxTokens: 900);
           final o = MemberOpinion(p, prov, t);
           onMember?.call(o);
           return o;
@@ -162,16 +193,19 @@ class Committee {
       return CommitteeResult(members, 'Aucun membre n\'a pu répondre (voir erreurs).', chair);
     }
     final verdict = await LlmClient.chat(
-        chair,
-        '$_guard\n\nTu es le Président du comité. Tu confrontes les avis, tranches les désaccords avec les chiffres, et rends un verdict actionnable.',
-        [
-          ChatMsg('user',
-              '$context\n\n## Avis des membres\n${ok.map((m) => '### ${m.persona.name} (${providerLabels[m.provider]})\n${m.text}').join('\n\n')}\n\n'
-                  'Rends:\n1. **Verdict** (un mot parmi ACHETER/RENFORCER/CONSERVER/ALLÉGER/ÉVITER) + score de conviction /10\n'
-                  '2. Décompte des votes\n3. **Plan d\'action** : prix d\'entrée, taille max (% du portefeuille), stop, objectif, horizon\n'
-                  '4. **Conditions** à vérifier avant d\'agir (checklist)\n5. Points de désaccord entre membres')
-        ],
-        maxTokens: 1400);
+      chair,
+      '$_guard\n\nTu es le Président du comité. Tu confrontes les avis, tranches les désaccords avec les chiffres, et rends un verdict actionnable.',
+      [
+        ChatMsg(
+          'user',
+          '$context\n\n## Avis des membres\n${ok.map((m) => '### ${m.persona.name} (${providerLabels[m.provider]})\n${m.text}').join('\n\n')}\n\n'
+              'Rends:\n1. **Verdict** (un mot parmi ACHETER/RENFORCER/CONSERVER/ALLÉGER/ÉVITER) + score de conviction /10\n'
+              '2. Décompte des votes\n3. **Plan d\'action** : prix d\'entrée, taille max (% du portefeuille), stop, objectif, horizon\n'
+              '4. **Conditions** à vérifier avant d\'agir (checklist)\n5. Points de désaccord entre membres',
+        ),
+      ],
+      maxTokens: 1400,
+    );
     return CommitteeResult(members, verdict, chair);
   }
 }

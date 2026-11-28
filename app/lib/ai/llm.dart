@@ -5,7 +5,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum Provider { claude, openai, gemini, grok, custom }
+import 'on_device.dart';
+
+enum Provider { claude, openai, gemini, grok, custom, local }
 
 const providerLabels = {
   Provider.claude: 'Claude (Anthropic)',
@@ -13,6 +15,7 @@ const providerLabels = {
   Provider.gemini: 'Gemini (Google)',
   Provider.grok: 'Grok (xAI)',
   Provider.custom: 'Compatible OpenAI (Ollama, OpenRouter, DeepSeek…)',
+  Provider.local: 'Sur le téléphone (hors-ligne, gratuit)',
 };
 
 /// Modèles par défaut — modifiables dans Réglages (bouton « Lister » pour
@@ -23,6 +26,7 @@ const defaultModels = {
   Provider.gemini: 'gemini-2.5-flash',
   Provider.grok: 'grok-4',
   Provider.custom: 'qwen3.5:9b',
+  Provider.local: 'gemma-4-e2b-it',
 };
 
 class ChatMsg {
@@ -32,7 +36,10 @@ class ChatMsg {
 }
 
 class LlmConfig extends ChangeNotifier {
-  LlmConfig._();
+  LlmConfig._() {
+    // l'IA embarquée devient « prête » après téléchargement : rafraîchir les sélecteurs
+    OnDeviceAi.instance.addListener(notifyListeners);
+  }
   static final LlmConfig instance = LlmConfig._();
   final _secure = const FlutterSecureStorage();
 
@@ -41,8 +48,11 @@ class LlmConfig extends ChangeNotifier {
   String customBaseUrl = ''; // ex: http://192.168.1.10:11434/v1 (Ollama sur le PC)
   Provider defaultProvider = Provider.claude;
 
-  bool isReady(Provider p) =>
-      p == Provider.custom ? customBaseUrl.isNotEmpty : (keys[p] ?? '').isNotEmpty;
+  bool isReady(Provider p) => switch (p) {
+    Provider.custom => customBaseUrl.isNotEmpty,
+    Provider.local => OnDeviceAi.instance.ready,
+    _ => (keys[p] ?? '').isNotEmpty,
+  };
   List<Provider> get ready => Provider.values.where(isReady).toList();
 
   Future<void> load() async {
@@ -56,8 +66,7 @@ class LlmConfig extends ChangeNotifier {
       models[p] = prefs.getString('model_${p.name}') ?? defaultModels[p]!;
     }
     customBaseUrl = prefs.getString('custom_base') ?? customBaseUrl;
-    defaultProvider =
-        Provider.values.byName(prefs.getString('default_provider') ?? 'claude');
+    defaultProvider = Provider.values.byName(prefs.getString('default_provider') ?? 'claude');
     notifyListeners();
   }
 
@@ -76,9 +85,13 @@ class LlmConfig extends ChangeNotifier {
 class LlmClient {
   static final _http = http.Client();
 
-  static Future<String> chat(Provider p, String system, List<ChatMsg> msgs,
-      {double temperature = 0.4, int maxTokens = 2000}) async {
+  static Future<String> chat(Provider p, String system, List<ChatMsg> msgs, {double temperature = 0.4, int maxTokens = 2000}) async {
     final cfg = LlmConfig.instance;
+    if (p == Provider.local) {
+      return OnDeviceAi.instance.chat(system, [
+        for (final m in msgs) (role: m.role, content: m.content),
+      ], maxTokens: maxTokens.clamp(200, 1200));
+    }
     final key = cfg.keys[p] ?? '';
     final model = cfg.models[p]!;
     late http.Response r;
@@ -86,54 +99,50 @@ class LlmClient {
     switch (p) {
       case Provider.claude:
         r = await _http
-            .post(Uri.parse('https://api.anthropic.com/v1/messages'),
-                headers: {
-                  'x-api-key': key,
-                  'anthropic-version': '2023-06-01',
-                  'content-type': 'application/json',
-                  if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
-                },
-                body: jsonEncode({
-                  'model': model,
-                  'max_tokens': maxTokens,
-                  'system': system,
-                  'messages': [
-                    for (final m in msgs) {'role': m.role, 'content': m.content}
-                  ],
-                }))
+            .post(
+              Uri.parse('https://api.anthropic.com/v1/messages'),
+              headers: {
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'content-type': 'application/json',
+                if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
+              },
+              body: jsonEncode({
+                'model': model,
+                'max_tokens': maxTokens,
+                'system': system,
+                'messages': [
+                  for (final m in msgs) {'role': m.role, 'content': m.content},
+                ],
+              }),
+            )
             .timeout(t);
         _check(r, p);
         final j = jsonDecode(utf8.decode(r.bodyBytes));
-        return (j['content'] as List)
-            .where((c) => c['type'] == 'text')
-            .map((c) => c['text'])
-            .join('\n');
+        return (j['content'] as List).where((c) => c['type'] == 'text').map((c) => c['text']).join('\n');
       case Provider.gemini:
         r = await _http
             .post(
-                Uri.parse(
-                    'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-                headers: {'content-type': 'application/json', 'x-goog-api-key': key},
-                body: jsonEncode({
-                  'systemInstruction': {
-                    'parts': [
-                      {'text': system}
-                    ]
-                  },
-                  'contents': [
-                    for (final m in msgs)
-                      {
-                        'role': m.role == 'assistant' ? 'model' : 'user',
-                        'parts': [
-                          {'text': m.content}
-                        ]
-                      }
+              Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+              headers: {'content-type': 'application/json', 'x-goog-api-key': key},
+              body: jsonEncode({
+                'systemInstruction': {
+                  'parts': [
+                    {'text': system},
                   ],
-                  'generationConfig': {
-                    'temperature': temperature,
-                    'maxOutputTokens': maxTokens * 2,
-                  },
-                }))
+                },
+                'contents': [
+                  for (final m in msgs)
+                    {
+                      'role': m.role == 'assistant' ? 'model' : 'user',
+                      'parts': [
+                        {'text': m.content},
+                      ],
+                    },
+                ],
+                'generationConfig': {'temperature': temperature, 'maxOutputTokens': maxTokens * 2},
+              }),
+            )
             .timeout(t);
         _check(r, p);
         final j = jsonDecode(utf8.decode(r.bodyBytes));
@@ -141,6 +150,8 @@ class LlmClient {
         final out = parts.where((e) => e['thought'] != true).map((e) => e['text'] ?? '').join('\n').trim();
         if (out.isEmpty) throw Exception('Gemini : réponse vide (${j['candidates']?[0]?['finishReason']})');
         return out;
+      case Provider.local:
+        throw StateError('géré plus haut');
       case Provider.openai:
       case Provider.grok:
       case Provider.custom:
@@ -150,24 +161,23 @@ class LlmClient {
           _ => cfg.customBaseUrl.replaceAll(RegExp(r'/+$'), ''),
         };
         r = await _http
-            .post(Uri.parse('$base/chat/completions'),
-                headers: {
-                  'content-type': 'application/json',
-                  if (key.isNotEmpty) 'authorization': 'Bearer $key',
-                },
-                body: jsonEncode({
-                  'model': model,
-                  'messages': [
-                    {'role': 'system', 'content': system},
-                    for (final m in msgs) {'role': m.role, 'content': m.content}
-                  ],
-                  // certains modèles de raisonnement OpenAI refusent temperature/max_tokens
-                  if (p != Provider.openai) 'temperature': temperature,
-                  if (p == Provider.openai) 'max_completion_tokens': maxTokens * 4,
-                  if (p != Provider.openai) 'max_tokens': maxTokens,
-                  // Ollama : coupe le « thinking » de qwen3/deepseek-r1 qui mange tous les tokens
-                  if (p == Provider.custom && cfg.customBaseUrl.contains(':11434')) 'reasoning_effort': 'none',
-                }))
+            .post(
+              Uri.parse('$base/chat/completions'),
+              headers: {'content-type': 'application/json', if (key.isNotEmpty) 'authorization': 'Bearer $key'},
+              body: jsonEncode({
+                'model': model,
+                'messages': [
+                  {'role': 'system', 'content': system},
+                  for (final m in msgs) {'role': m.role, 'content': m.content},
+                ],
+                // certains modèles de raisonnement OpenAI refusent temperature/max_tokens
+                if (p != Provider.openai) 'temperature': temperature,
+                if (p == Provider.openai) 'max_completion_tokens': maxTokens * 4,
+                if (p != Provider.openai) 'max_tokens': maxTokens,
+                // Ollama : coupe le « thinking » de qwen3/deepseek-r1 qui mange tous les tokens
+                if (p == Provider.custom && cfg.customBaseUrl.contains(':11434')) 'reasoning_effort': 'none',
+              }),
+            )
             .timeout(t);
         _check(r, p);
         final j = jsonDecode(utf8.decode(r.bodyBytes));
@@ -182,27 +192,27 @@ class LlmClient {
   /// Liste des modèles disponibles pour la clé renseignée.
   static Future<List<String>> listModels(Provider p) async {
     final cfg = LlmConfig.instance;
+    if (p == Provider.local) return [for (final m in localModels) m.id];
     final key = cfg.keys[p] ?? '';
     late http.Response r;
     switch (p) {
       case Provider.claude:
-        r = await _http.get(Uri.parse('https://api.anthropic.com/v1/models?limit=100'),
-            headers: {
-              'x-api-key': key,
-              'anthropic-version': '2023-06-01',
-              if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
-            });
+        r = await _http.get(
+          Uri.parse('https://api.anthropic.com/v1/models?limit=100'),
+          headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true'},
+        );
         _check(r, p);
         return [for (final m in jsonDecode(r.body)['data']) m['id'] as String];
       case Provider.gemini:
         r = await _http.get(
-            Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'),
-            headers: {'x-goog-api-key': key});
+          Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200'),
+          headers: {'x-goog-api-key': key},
+        );
         _check(r, p);
         return [
           for (final m in jsonDecode(r.body)['models'])
             if ((m['supportedGenerationMethods'] as List?)?.contains('generateContent') ?? true)
-              (m['name'] as String).replaceFirst('models/', '')
+              (m['name'] as String).replaceFirst('models/', ''),
         ];
       default:
         final base = switch (p) {
@@ -210,8 +220,7 @@ class LlmClient {
           Provider.grok => 'https://api.x.ai/v1',
           _ => cfg.customBaseUrl.replaceAll(RegExp(r'/+$'), ''),
         };
-        r = await _http.get(Uri.parse('$base/models'),
-            headers: {if (key.isNotEmpty) 'authorization': 'Bearer $key'});
+        r = await _http.get(Uri.parse('$base/models'), headers: {if (key.isNotEmpty) 'authorization': 'Bearer $key'});
         _check(r, p);
         return [for (final m in jsonDecode(r.body)['data']) m['id'] as String]..sort();
     }

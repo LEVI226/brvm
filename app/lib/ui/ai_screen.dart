@@ -4,6 +4,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../ai/committee.dart';
 import '../ai/llm.dart';
+import '../ai/on_device.dart';
 import '../portfolio/portfolio.dart';
 import '../state.dart';
 
@@ -36,7 +37,10 @@ Widget providerPicker(Provider value, ValueChanged<Provider> onChanged) {
         for (final p in ready)
           DropdownMenuItem(
               value: p,
-              child: Text('${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}',
+              child: Text(
+                  p == Provider.local
+                      ? 'Téléphone · ${localModelById(OnDeviceAi.instance.installed ?? '').label}'
+                      : '${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}',
                   maxLines: 1, overflow: TextOverflow.ellipsis)),
       ],
       onChanged: (v) => v == null ? null : onChanged(v),

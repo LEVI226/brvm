@@ -6,3 +6,5 @@ tags:
     description: Nécessite un serveur Ollama local sur :11434.
   openai:
     description: Nécessite OPENAI_API_KEY (clé réelle, jamais versionnée).
+  ondevice:
+    description: IA embarquée LiteRT-LM (fichier modèle local requis).
