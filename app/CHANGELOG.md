@@ -3,6 +3,18 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.6.1] — 2026-11-29
+Fin de l'audit (petits écrans + Actus).
+### Ajouté
+- Actus › **⭐ Mes titres** (onglet par défaut) : détachements à venir puis infos officielles (avis BRVM, communiqués) puis presse, pour tes favoris, ta wishlist et tes positions. Source affichée (avis BRVM / estimé), rappel « détenir le titre la veille » à J-3. Reconnaît les actus qui ne citent que le nom de la société (accents ignorés, mots génériques comme « Société » écartés).
+### Modifié
+- Accueil, petit écran ou grande police : bandeau BRVM Composite compact (indices sur une ligne défilante, sans mini-graphe), libellé de recherche raccourci, filtres Favoris / Secteur / Tri sur plusieurs lignes au lieu d'une rangée qui cachait le tri.
+### Corrigé
+- Accueil : « cours du … » affichait l'heure de consultation le week-end (« Dimanche 29 novembre ») ; il affiche la dernière séance (« ven. 27/11 »), d'après l'historique BRVM-C ou à défaut le dernier jour ouvré.
+- Actus › Mes titres ne se mettait pas à jour après l'ajout d'un favori (il suit désormais le portefeuille en direct).
+### Tests
+- `test/my_agenda_test.dart` (tri, filtrage, reconnaissance par nom). Visite : SNTS mis en favori pour vérifier l'onglet rempli.
+
 ## [2.6.0] — 2026-11-29
 Parcours prioritaire validé : **préparer un achat** (fiche → plan → cible → alerte).
 ### Ajouté

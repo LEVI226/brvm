@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../analysis/my_agenda.dart';
 import '../data/brvm_api.dart';
 import '../data/models.dart';
 import '../portfolio/portfolio.dart';
@@ -29,13 +30,14 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 6,
+    length: 7,
     child: Column(
       children: [
         const TabBar(
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: [
+            Tab(text: '⭐ Mes titres'),
             Tab(text: '📰 Actus'),
             Tab(text: '🚀 OPV & opérations'),
             Tab(text: '💰 Détachements'),
@@ -52,6 +54,7 @@ class _NewsScreenState extends State<NewsScreen> {
               final all = st.news;
               return TabBarView(
                 children: [
+                  const _MyAgenda(),
                   _NewsList(all.where((n) => n.source == 'Sika Finance' || n.source == 'Avis BRVM').toList()),
                   _NewsList(
                     all.where((n) => n.isOperation).toList(),
@@ -521,6 +524,62 @@ class _DocsState extends State<_Docs> with AutomaticKeepAliveClientMixin {
           ],
         );
       },
+    );
+  }
+}
+
+/// « Mes titres » : échéances (détachements) et infos officielles qui concernent
+/// mes favoris, ma wishlist et mes positions — en premier, avant le flux général.
+class _MyAgenda extends StatelessWidget {
+  const _MyAgenda();
+  // Écoute aussi le portefeuille : ajouter un favori doit remplir l'onglet tout de suite
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: PortfolioStore.instance, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final st = MarketStore.instance;
+    final pf = PortfolioStore.instance;
+    final mine = {...pf.watchlist, ...pf.wishlist.map((w) => w.symbol), ...pf.summary().positions.keys};
+    final names = {for (final q in st.market?.quotes ?? <Quote>[]) q.symbol: q.name};
+    final items = MyAgenda.build(symbols: mine, names: names, detachments: st.nextDetachments, news: st.news);
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    if (mine.isEmpty) {
+      return const EmptyState(
+        icon: Icons.star_outline_rounded,
+        title: 'Aucun titre suivi',
+        subtitle: 'Ajoute des favoris, une wishlist ou des positions : leurs détachements et avis officiels apparaîtront ici.',
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: () => st.loadNews(force: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        children: [
+          Text('${mine.length} titre${mine.length > 1 ? 's' : ''} suivi${mine.length > 1 ? 's' : ''} : ${(mine.toList()..sort()).join(', ')}', style: t.bodySmall),
+          if (st.newsLoading) const Padding(padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator(minHeight: 2)),
+          if (items.isEmpty && !st.newsLoading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Rien d\'annoncé pour tes titres ces 30 derniers jours.', textAlign: TextAlign.center),
+            ),
+          for (final i in items)
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: i.upcoming ? cs.primaryContainer : (i.official ? cs.secondaryContainer : cs.surfaceContainerHighest),
+                  child: Icon(i.upcoming ? Icons.event : (i.official ? Icons.verified_outlined : Icons.newspaper), size: 20),
+                ),
+                title: Text('${i.symbol} · ${i.title}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${i.date == null ? '' : '${dmy(i.date)} · '}${i.detail}'),
+                trailing: i.url == null ? null : const Icon(Icons.open_in_new, size: 18),
+                onTap: i.url != null
+                    ? () => launchUrl(Uri.parse(i.url!), mode: LaunchMode.externalApplication)
+                    : () => Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: i.symbol))),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

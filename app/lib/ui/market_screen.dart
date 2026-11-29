@@ -117,42 +117,39 @@ class _MarketScreenState extends State<MarketScreen> {
                         controller: search,
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.search),
-                          hintText: 'Rechercher un titre (symbole ou nom)',
+                          hintText: 'Symbole ou nom',
                           suffixIcon: query.isEmpty
                               ? null
                               : IconButton(tooltip: 'Effacer', icon: const Icon(Icons.close), onPressed: search.clear),
                         ),
                       ),
                       const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            FilterChip(
-                              avatar: Icon(onlyWatch ? Icons.star : Icons.star_border, size: 18, color: Colors.amber.shade700),
-                              label: Text('Favoris (${wl.length})'),
-                              selected: onlyWatch,
-                              showCheckmark: false,
-                              onSelected: (v) => setState(() => onlyWatch = v),
-                            ),
-                            const SizedBox(width: 8),
-                            _MenuChip<String>(
-                              icon: Icons.category_outlined,
-                              label: sector.isEmpty ? 'Secteur' : sector,
-                              active: sector.isNotEmpty,
-                              values: {'': 'Tous les secteurs', for (final s in sectors) s: s},
-                              onSelected: (v) => setState(() => sector = v),
-                            ),
-                            const SizedBox(width: 8),
-                            _MenuChip<SortBy>(
-                              icon: Icons.sort,
-                              label: _sortLabels[sort]!,
-                              active: true,
-                              values: _sortLabels,
-                              onSelected: (v) => setState(() => sort = v),
-                            ),
-                          ],
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FilterChip(
+                            avatar: Icon(onlyWatch ? Icons.star : Icons.star_border, size: 18, color: Colors.amber.shade700),
+                            label: Text('Favoris (${wl.length})'),
+                            selected: onlyWatch,
+                            showCheckmark: false,
+                            onSelected: (v) => setState(() => onlyWatch = v),
+                          ),
+                          _MenuChip<String>(
+                            icon: Icons.category_outlined,
+                            label: sector.isEmpty ? 'Secteur' : sector,
+                            active: sector.isNotEmpty,
+                            values: {'': 'Tous les secteurs', for (final s in sectors) s: s},
+                            onSelected: (v) => setState(() => sector = v),
+                          ),
+                          _MenuChip<SortBy>(
+                            icon: Icons.sort,
+                            label: _sortLabels[sort]!,
+                            active: true,
+                            values: _sortLabels,
+                            onSelected: (v) => setState(() => sort = v),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                     ],
@@ -295,13 +292,15 @@ class _MarketHero extends StatelessWidget {
     final down = m.quotes.where((q) => q.changePct < 0).length;
     final flat = m.quotes.length - up - down;
     final perf3m = hist.length > 1 ? (hist.last.close / hist.first.close - 1) * 100 : null;
+    // Écran étroit ou grande police : bandeau compact (l'audit : il mangeait la liste des titres)
+    final compact = MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 340;
     return Semantics(
       container: true,
       label: 'BRVM Composite ${c?.value.toStringAsFixed(2)}, variation ${pct(c?.changePct)}',
       child: Container(
         margin: const EdgeInsets.only(top: 6),
         decoration: BoxDecoration(gradient: Brand.heroGradient, borderRadius: BorderRadius.circular(20)),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        padding: compact ? const EdgeInsets.fromLTRB(14, 10, 14, 10) : const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -311,7 +310,7 @@ class _MarketHero extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${m.closed ? 'Fermée' : 'Ouverte'} · cours du ${m.session} · màj ${m.fetchedAt.hour.toString().padLeft(2, '0')}:${m.fetchedAt.minute.toString().padLeft(2, '0')}',
+                    '${m.closed ? 'Fermée' : 'Ouverte'} · cours du ${lastSession(hist, m)} · màj ${m.fetchedAt.hour.toString().padLeft(2, '0')}:${m.fetchedAt.minute.toString().padLeft(2, '0')}',
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -337,12 +336,12 @@ class _MarketHero extends StatelessWidget {
                         child: c == null
                             ? const Text(
                                 '—',
-                                style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800),
+                                style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
                               )
                             : AnimatedPrice(
                                 c.value,
                                 format: n2,
-                                style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800),
+                                style: TextStyle(color: Colors.white, fontSize: compact ? 26 : 34, fontWeight: FontWeight.w800),
                               ),
                       ),
                       Wrap(
@@ -358,7 +357,7 @@ class _MarketHero extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (hist.length > 5 && MediaQuery.sizeOf(context).width >= 340)
+                if (hist.length > 5 && !compact)
                   Flexible(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 130),
@@ -371,20 +370,30 @@ class _MarketHero extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 18,
-              runSpacing: 6,
-              children: [
-                for (final i in others) _HeroStat(i.name, '${n2(i.value)}  ${pct(i.changePct)}'),
-                _HeroStat('Échangé', bigF(m.tradedValue)),
-                _HeroStat('Capitalisation', bigF(m.equityCap)),
-              ],
-            ),
-            const SizedBox(height: 10),
+            SizedBox(height: compact ? 8 : 12),
+            if (compact)
+              // une seule ligne défilante au lieu de 4 blocs empilés
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(spacing: 16, children: [for (final i in others) _HeroStat(i.name, pct(i.changePct))]),
+              )
+            else
+              Wrap(
+                spacing: 18,
+                runSpacing: 6,
+                children: [
+                  for (final i in others) _HeroStat(i.name, '${n2(i.value)}  ${pct(i.changePct)}'),
+                  _HeroStat('Échangé', bigF(m.tradedValue)),
+                  _HeroStat('Capitalisation', bigF(m.equityCap)),
+                ],
+              ),
+            SizedBox(height: compact ? 6 : 10),
             BreadthBar(up, flat, down),
             const SizedBox(height: 4),
-            Text('$up hausses · $flat stables · $down baisses', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            Text(
+              compact ? '↑$up · =$flat · ↓$down' : '$up hausses · $flat stables · $down baisses',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
           ],
         ),
       ),
@@ -515,4 +524,21 @@ class _QuoteTile extends StatelessWidget {
       ),
     ),
   );
+}
+
+const _jours = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+
+/// Date de la dernière séance réellement cotée (dernier point de l'historique
+/// BRVM-C), pas l'heure de consultation : le dimanche on lit « ven. 27/11 ».
+String lastSession(List<Candle> hist, MarketSnapshot m) {
+  var d = hist.isEmpty ? null : hist.last.date;
+  if (d == null) {
+    // Historique pas encore chargé : dernier jour ouvré, jamais l'heure de consultation
+    // (le dimanche, brvm.org renvoie la date du jour, qui n'est pas une séance).
+    d = m.fetchedAt;
+    while (d!.weekday > 5) {
+      d = d.subtract(const Duration(days: 1));
+    }
+  }
+  return '${_jours[d.weekday - 1]} ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 }

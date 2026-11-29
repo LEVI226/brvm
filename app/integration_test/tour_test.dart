@@ -4,6 +4,7 @@
 //   flutter drive --driver=test_driver/integration_test.dart \
 //     --target=integration_test/tour_test.dart -d emulator-5554
 //   (captures écrites dans $TOUR_DIR, défaut build/tour)
+import 'package:brvm_decision/portfolio/portfolio.dart';
 import 'package:brvm_decision/main.dart' as app;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -175,6 +176,9 @@ void main() {
     } else {
       debugPrint('TOUR-PROBLEM [08_plan_achat] bouton « Préparer un achat » introuvable');
     }
+    await tapTooltip('Ajouter aux favoris'); // pour remplir Actus › Mes titres
+    await pumpFor(500);
+    if (!PortfolioStore.instance.watchlist.contains('SNTS')) debugPrint('TOUR-PROBLEM [favori] SNTS non ajouté aux favoris');
     await back();
     await T.enterText(find.byType(TextField).first, '');
     await pumpFor(500);
@@ -223,6 +227,9 @@ void main() {
 
     // ---------------------------------------------------------- Actus
     await tab('Actus');
+    await pumpFor(2500);
+    await shot('29_actus_mes_titres'); // onglet par défaut : échéances de mes titres
+    await tapText('📰 Actus');
     await waitFor(find.textContaining('éléments'), seconds: 60);
     await shot('30_actus');
     for (final (i, label) in ['OPV', 'Détachements', 'Annonces', 'BOC', 'Social'].indexed) {
