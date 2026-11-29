@@ -3,6 +3,21 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.5.1] — 2026-11-29
+Suite de l'audit externe de la 2.5.0.
+### Corrigé
+- **Portefeuille (priorité 1)** : une vente supérieure à la quantité détenue créditait toute la quantité saisie (1 000 déposés, 1 action à 100, vente de 2 à 200 → 1 300 FCFA). Seule la quantité détenue est désormais créditée ; la saisie est refusée avec date et quantités (y compris si elle casse une vente ultérieure) ; un bandeau liste les incohérences de l'historique ou d'un import (vente > détenu, liquidités négatives).
+- Navigation en grande police : « Portefeuille » passait sur deux lignes → « Avoirs » sur écran étroit (infobulle complète conservée).
+### Modifié
+- Backtest : « Même plan sur l'indice BRVM-C » + note (indice de prix, sans dividendes ni frais).
+- Ordre simulé : hypothèse d'exécution affichée (dernier cours publié, en une fois) ; ordre bloqué au-delà du volume de la dernière séance ou si aucun échange, avertissement au-delà de 20 %.
+- Fiche titre : l'écart entre « Analyse automatique » et « Score quantitatif » est expliqué (score de base + ajustements dividende/liquidité).
+- Accueil : date des cours et heure de mise à jour séparées.
+- Notifications : autorisation demandée à la création de la 1re alerte, plus au 1er lancement.
+- 600-839 dp : barre de navigation latérale et largeur de lecture bornée à 640 dp.
+### Tests
+- `test/portfolio_integrity_test.dart` (5 cas, dont celui de l'audit). Visite 53 écrans : petit (320 dp, 130 %) et moyen (700 dp) sans débordement.
+
 ## [2.5.0] — 2026-11-29
 ### Ajouté
 - **IA sur le téléphone** (gratuite, sans clé, hors-ligne) : Réglages › « IA sur le téléphone » télécharge Gemma 4 E2B (2,6 Go, conseillé) ou Qwen3 0.6B (345 Mo, dépannage), avec progression, annulation et suppression. Utilisable dans le chat et le comité IA (fournisseur « Sur le téléphone »). Moteur LiteRT-LM de Google via `flutter_edge_ai`. Interrupteur GPU (désactivé par défaut).

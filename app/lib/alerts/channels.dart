@@ -68,27 +68,28 @@ class AlertConfig {
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
     await p.setString(
-        'alert_cfg',
-        jsonEncode({
-          'local': local,
-          'telegram': telegram,
-          'tgChat': tgChat,
-          'whatsapp': whatsapp,
-          'waPhone': waPhone,
-          'sms': sms,
-          'smsTo': smsTo,
-          'priceAlerts': priceAlerts,
-          'bigMoves': bigMoves,
-          'moveThreshold': moveThreshold,
-          'detachments': detachments,
-          'detachDays': detachDays,
-          'operations': operations,
-          'companyNews': companyNews,
-          'videos': videos,
-          'dailySummary': dailySummary,
-          'smsImportantOnly': smsImportantOnly,
-          'backgroundMinutes': backgroundMinutes,
-        }));
+      'alert_cfg',
+      jsonEncode({
+        'local': local,
+        'telegram': telegram,
+        'tgChat': tgChat,
+        'whatsapp': whatsapp,
+        'waPhone': waPhone,
+        'sms': sms,
+        'smsTo': smsTo,
+        'priceAlerts': priceAlerts,
+        'bigMoves': bigMoves,
+        'moveThreshold': moveThreshold,
+        'detachments': detachments,
+        'detachDays': detachDays,
+        'operations': operations,
+        'companyNews': companyNews,
+        'videos': videos,
+        'dailySummary': dailySummary,
+        'smsImportantOnly': smsImportantOnly,
+        'backgroundMinutes': backgroundMinutes,
+      }),
+    );
     await _secure.write(key: 'tg_token', value: tgToken.trim());
     await _secure.write(key: 'wa_key', value: waKey.trim());
   }
@@ -102,8 +103,7 @@ class Channels {
 
   static Future<void> initLocal() async {
     if (_ready) return;
-    await _notif.initialize(
-        settings: const InitializationSettings(android: AndroidInitializationSettings('ic_stat_brvm')));
+    await _notif.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('ic_stat_brvm')));
     _ready = true;
   }
 
@@ -135,13 +135,16 @@ class Channels {
       title: title,
       body: body,
       notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(channel, n.$1,
-            channelDescription: n.$2,
-            importance: channel == 'alertes' ? Importance.high : Importance.defaultImportance,
-            priority: channel == 'alertes' ? Priority.high : Priority.defaultPriority,
-            icon: 'ic_stat_brvm',
-            color: const Color(0xFF0B6E4F),
-            styleInformation: BigTextStyleInformation(body)),
+        android: AndroidNotificationDetails(
+          channel,
+          n.$1,
+          channelDescription: n.$2,
+          importance: channel == 'alertes' ? Importance.high : Importance.defaultImportance,
+          priority: channel == 'alertes' ? Priority.high : Priority.defaultPriority,
+          icon: 'ic_stat_brvm',
+          color: const Color(0xFF0B6E4F),
+          styleInformation: BigTextStyleInformation(body),
+        ),
       ),
     );
   }
@@ -149,9 +152,11 @@ class Channels {
   // ----------------------------------------------------------------- Telegram
   static Future<void> telegram(String token, String chatId, String text) async {
     final r = await http
-        .post(Uri.parse('https://api.telegram.org/bot${token.trim()}/sendMessage'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'chat_id': chatId.trim(), 'text': text, 'disable_web_page_preview': true}))
+        .post(
+          Uri.parse('https://api.telegram.org/bot${token.trim()}/sendMessage'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'chat_id': chatId.trim(), 'text': text, 'disable_web_page_preview': true}),
+        )
         .timeout(const Duration(seconds: 20));
     final j = jsonDecode(r.body);
     if (j['ok'] != true) throw Exception('Telegram : ${j['description'] ?? 'HTTP ${r.statusCode}'}');
@@ -159,9 +164,7 @@ class Channels {
 
   /// Après avoir écrit /start à son bot : retrouve l'identifiant de la conversation.
   static Future<(String, String)> telegramFindChat(String token) async {
-    final r = await http
-        .get(Uri.parse('https://api.telegram.org/bot${token.trim()}/getUpdates'))
-        .timeout(const Duration(seconds: 20));
+    final r = await http.get(Uri.parse('https://api.telegram.org/bot${token.trim()}/getUpdates')).timeout(const Duration(seconds: 20));
     final j = jsonDecode(r.body);
     if (j['ok'] != true) throw Exception('Telegram : ${j['description'] ?? 'jeton invalide'}');
     for (final u in (j['result'] as List).reversed) {

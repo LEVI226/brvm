@@ -311,8 +311,9 @@ class _MarketHero extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${m.closed ? 'Séance fermée' : 'Séance ouverte'} · ${m.session}',
+                    '${m.closed ? 'Fermée' : 'Ouverte'} · cours du ${m.session} · màj ${m.fetchedAt.hour.toString().padLeft(2, '0')}:${m.fetchedAt.minute.toString().padLeft(2, '0')}',
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),

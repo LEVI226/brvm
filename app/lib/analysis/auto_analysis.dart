@@ -7,7 +7,18 @@ class AutoAnalysis {
   final String verdict; // Favorable / Plutôt favorable / Neutre / Prudence / Défavorable
   final int score;
   final List<String> positives, negatives, watch;
-  AutoAnalysis(this.verdict, this.score, this.positives, this.negatives, this.watch);
+
+  /// Score quantitatif de départ (tendance, momentum, RSI…) avant les ajustements
+  /// dividende / liquidité : explique l'écart entre les deux notes de la fiche.
+  final int base;
+  AutoAnalysis(this.verdict, this.score, this.positives, this.negatives, this.watch, [this.base = 0]);
+
+  String get explain {
+    final d = score - base;
+    if (d == 0) return 'Égal au score quantitatif ($base) : aucun ajustement dividende ou liquidité.';
+    return 'Score quantitatif $base ${d > 0 ? '+' : '−'} ${d.abs()} pt${d.abs() > 1 ? 's' : ''} '
+        '(dividende, régularité, liquidité) = $score.';
+  }
 
   static AutoAnalysis build(Indicators i, {DividendHistory? dh, double? marketMedianYield, Quote? q}) {
     final pos = <String>[], neg = <String>[], watch = <String>[];
@@ -20,14 +31,20 @@ class AutoAnalysis {
       } else if (i.last < i.sma50! && i.sma50! < i.sma200!) {
         neg.add('Tendance baissière alignée (cours < MM50 < MM200).');
       } else if (i.last > i.sma200!) {
-        watch.add('Long terme haussier mais repli à moyen terme : attendre un retour au-dessus de la MM50 (${i.sma50!.toStringAsFixed(0)}).');
+        watch.add(
+          'Long terme haussier mais repli à moyen terme : attendre un retour au-dessus de la MM50 (${i.sma50!.toStringAsFixed(0)}).',
+        );
       } else {
         watch.add('Sous la MM200 (${i.sma200!.toStringAsFixed(0)}) : tendance de fond fragile.');
       }
     }
     // Momentum
     if (i.perf1y != null) {
-      (i.perf1y! > 15 ? pos : i.perf1y! < -10 ? neg : watch)
+      (i.perf1y! > 15
+              ? pos
+              : i.perf1y! < -10
+              ? neg
+              : watch)
           .add('Performance sur 1 an : ${i.perf1y!.toStringAsFixed(1)} %.');
     }
     // RSI
@@ -93,12 +110,12 @@ class AutoAnalysis {
     final v = sc >= 70
         ? 'Favorable'
         : sc >= 58
-            ? 'Plutôt favorable'
-            : sc >= 45
-                ? 'Neutre'
-                : sc >= 35
-                    ? 'Prudence'
-                    : 'Défavorable';
-    return AutoAnalysis(v, sc, pos, neg, watch);
+        ? 'Plutôt favorable'
+        : sc >= 45
+        ? 'Neutre'
+        : sc >= 35
+        ? 'Prudence'
+        : 'Défavorable';
+    return AutoAnalysis(v, sc, pos, neg, watch, i.score);
   }
 }

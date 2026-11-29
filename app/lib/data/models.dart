@@ -21,28 +21,32 @@ class Quote {
     this.sector = '',
   });
 
-  String get country => const {
-        'C': "Côte d'Ivoire",
-        'S': 'Sénégal',
-        'B': 'Bénin',
-        'F': 'Burkina Faso',
-        'T': 'Togo',
-        'M': 'Mali',
-        'N': 'Niger',
-      }[symbol.substring(symbol.length - 1)] ??
+  String get country =>
+      const {'C': "Côte d'Ivoire", 'S': 'Sénégal', 'B': 'Bénin', 'F': 'Burkina Faso', 'T': 'Togo', 'M': 'Mali', 'N': 'Niger'}[symbol
+          .substring(symbol.length - 1)] ??
       '?';
 
   Map<String, dynamic> toJson() => {
-        's': symbol, 'n': name, 'v': volume, 'p': previous, 'o': open,
-        'c': close, 'x': changePct, 'sec': sector,
-      };
+    's': symbol,
+    'n': name,
+    'v': volume,
+    'p': previous,
+    'o': open,
+    'c': close,
+    'x': changePct,
+    'sec': sector,
+  };
 
   factory Quote.fromJson(Map<String, dynamic> j) => Quote(
-        symbol: j['s'], name: j['n'], volume: (j['v'] as num).toDouble(),
-        previous: (j['p'] as num).toDouble(), open: (j['o'] as num).toDouble(),
-        close: (j['c'] as num).toDouble(), changePct: (j['x'] as num).toDouble(),
-        sector: j['sec'] ?? '',
-      );
+    symbol: j['s'],
+    name: j['n'],
+    volume: (j['v'] as num).toDouble(),
+    previous: (j['p'] as num).toDouble(),
+    open: (j['o'] as num).toDouble(),
+    close: (j['c'] as num).toDouble(),
+    changePct: (j['x'] as num).toDouble(),
+    sector: j['sec'] ?? '',
+  );
 }
 
 class IndexValue {
@@ -86,13 +90,15 @@ class Candle {
   final double open, high, low, close, volume;
   Candle(this.date, this.open, this.high, this.low, this.close, this.volume);
 
-  List<dynamic> toJson() =>
-      [date.millisecondsSinceEpoch, open, high, low, close, volume];
+  List<dynamic> toJson() => [date.millisecondsSinceEpoch, open, high, low, close, volume];
   factory Candle.fromJson(List<dynamic> j) => Candle(
-      DateTime.fromMillisecondsSinceEpoch(j[0] as int),
-      (j[1] as num).toDouble(), (j[2] as num).toDouble(),
-      (j[3] as num).toDouble(), (j[4] as num).toDouble(),
-      (j[5] as num).toDouble());
+    DateTime.fromMillisecondsSinceEpoch(j[0] as int),
+    (j[1] as num).toDouble(),
+    (j[2] as num).toDouble(),
+    (j[3] as num).toDouble(),
+    (j[4] as num).toDouble(),
+    (j[5] as num).toDouble(),
+  );
 }
 
 class Dividend {
@@ -128,11 +134,12 @@ class NewsItem {
   NewsItem({this.date, required this.title, required this.source, required this.url, this.company = '', this.summary = ''});
 
   static final _opv = RegExp(
-      r"\bOPV\b|offre publique|introduction en bourse|introduction|premi[eè]re cotation|souscription|emprunt obligataire|"
-      r"augmentation de capital|appel public|\bIPO\b|\bAPE\b|fractionnement|radiation|privatisation|cession de titres|\bOP[ARE]\b|"
-      r"ouvr\w* (?:son|le|leur) capital|c[èe]d\w* \d+[ ,]?\d* ?% de son capital|entr\w* en bourse|"
-      r"(?:conqu[êe]te|cotation|cot[ée]e?s?) (?:de|à|sur) la BRVM",
-      caseSensitive: false);
+    r"\bOPV\b|offre publique|introduction en bourse|introduction|premi[eè]re cotation|souscription|emprunt obligataire|"
+    r"augmentation de capital|appel public|\bIPO\b|\bAPE\b|fractionnement|radiation|privatisation|cession de titres|\bOP[ARE]\b|"
+    r"ouvr\w* (?:son|le|leur) capital|c[èe]d\w* \d+[ ,]?\d* ?% de son capital|entr\w* en bourse|"
+    r"(?:conqu[êe]te|cotation|cot[ée]e?s?) (?:de|à|sur) la BRVM",
+    caseSensitive: false,
+  );
   static final _div = RegExp(r'dividende|d[ée]tachement|coupon', caseSensitive: false);
 
   /// Opérations sur titres : OPV, introductions, emprunts, splits, radiations…

@@ -336,8 +336,21 @@ class _BacktestScreenState extends State<BacktestScreen> {
                     _kv('Frais payés', fcfa(r.fees)),
                     _kv('Titres détenus', n0(r.shares)),
                     _kv('Pire baisse', pct(r.maxDrawdown, d: 1), Colors.red),
-                    if (bench != null && bench!.points.isNotEmpty)
-                      _kv('Même plan sur BRVM-C', '${fcfa(bench!.finalValue)} (${pct(bench!.gainPct, d: 1)})', changeColor(bench!.gain)),
+                    if (bench != null && bench!.points.isNotEmpty) ...[
+                      _kv(
+                        'Même plan sur l\'indice BRVM-C',
+                        '${fcfa(bench!.finalValue)} (${pct(bench!.gainPct, d: 1)})',
+                        changeColor(bench!.gain),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Comparaison indicative : le BRVM-C est un indice de prix, il ne compte pas les dividendes et n\'a pas de frais. '
+                          '${r.dividends > 0 ? 'Ton calcul, lui, inclut les dividendes : l\'écart avantage le titre.' : 'Ton calcul exclut aussi les dividendes : comparaison à armes égales.'}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

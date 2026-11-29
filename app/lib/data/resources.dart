@@ -13,13 +13,18 @@ class ResourceGroup {
 const resourceGroups = [
   ResourceGroup('Officiel BRVM', [
     Resource('BRVM — site officiel', 'https://www.brvm.org/fr', 'Cours, indices, avis, sociétés cotées'),
-    Resource('Bulletins officiels de la cote (BOC)', 'https://www.brvm.org/fr/bulletins-officiels-de-la-cote',
-        'Le PDF de chaque séance : cours, volumes, ratios'),
+    Resource(
+      'Bulletins officiels de la cote (BOC)',
+      'https://www.brvm.org/fr/bulletins-officiels-de-la-cote',
+      'Le PDF de chaque séance : cours, volumes, ratios',
+    ),
     Resource('Comment investir à la BRVM', 'https://www.brvm.org/fr/comment-investir-la-brvm', 'Le guide officiel pour débuter'),
-    Resource('Liste des SGI agréées', 'https://www.brvm.org/fr/intervenants/sgi/tous',
-        'Pour ouvrir un compte-titres dans ton pays'),
-    Resource('Convocations d’assemblées générales', 'https://www.brvm.org/fr/emetteurs/type-annonces/convocations-assemblees-generales',
-        'Dates d’AG et projets de dividendes'),
+    Resource('Liste des SGI agréées', 'https://www.brvm.org/fr/intervenants/sgi/tous', 'Pour ouvrir un compte-titres dans ton pays'),
+    Resource(
+      'Convocations d’assemblées générales',
+      'https://www.brvm.org/fr/emetteurs/type-annonces/convocations-assemblees-generales',
+      'Dates d’AG et projets de dividendes',
+    ),
     Resource('Application mobile BRVM', 'https://www.brvm.org/fr/application-mobile', 'L’appli officielle de la bourse'),
     Resource('BRVM Investment Days', 'https://brvminvestmentdays.com', 'Rencontres investisseurs / sociétés cotées'),
   ]),

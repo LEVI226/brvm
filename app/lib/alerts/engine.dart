@@ -18,6 +18,7 @@ class AlertEvent {
   final AlertKind kind;
   final String title, body;
   final String url;
+
   /// clés regroupées dans cette alerte (marquées envoyées avec elle)
   final List<String> alsoKeys;
   AlertEvent(this.key, this.kind, this.title, this.body, {this.url = '', this.alsoKeys = const []});
@@ -91,19 +92,29 @@ class AlertEngine {
         if (q == null) continue;
         final hit = a.above ? q.close >= a.price : q.close <= a.price;
         if (hit) {
-          out.add(AlertEvent('px:${a.symbol}:${a.above}:${a.price}:${sess(q)}', AlertKind.price,
+          out.add(
+            AlertEvent(
+              'px:${a.symbol}:${a.above}:${a.price}:${sess(q)}',
+              AlertKind.price,
               '🔔 ${a.symbol} ${a.above ? '≥' : '≤'} ${_f(a.price)} FCFA',
-              '${q.name} cote ${_f(q.close)} FCFA (${_p(q.changePct)}). Seuil d\'alerte atteint.'));
+              '${q.name} cote ${_f(q.close)} FCFA (${_p(q.changePct)}). Seuil d\'alerte atteint.',
+            ),
+          );
         }
       }
       for (final w in wishlist) {
         final q = px[w.symbol];
         if (q == null || w.targetPrice <= 0 || q.close > w.targetPrice) continue;
         final qty = w.budget > 0 ? (w.budget / q.close).floor() : 0;
-        out.add(AlertEvent('wish:${w.symbol}:${w.targetPrice}:${sess(q)}', AlertKind.wish,
+        out.add(
+          AlertEvent(
+            'wish:${w.symbol}:${w.targetPrice}:${sess(q)}',
+            AlertKind.wish,
             '🎯 ${w.symbol} sous ton prix cible',
             '${_f(q.close)} FCFA ≤ cible ${_f(w.targetPrice)} FCFA.${qty > 0 ? ' Budget ${_f(w.budget)} FCFA ≈ $qty titres.' : ''}'
-                '${w.note.isEmpty ? '' : '\nThèse : ${w.note}'}'));
+                '${w.note.isEmpty ? '' : '\nThèse : ${w.note}'}',
+          ),
+        );
       }
     }
 
@@ -111,52 +122,72 @@ class AlertEngine {
       for (final s in followed) {
         final q = px[s];
         if (q == null || q.changePct.abs() < cfg.moveThreshold) continue;
-        out.add(AlertEvent('mv:$s:${sess(q)}', AlertKind.move,
+        out.add(
+          AlertEvent(
+            'mv:$s:${sess(q)}',
+            AlertKind.move,
             '${q.changePct > 0 ? '📈' : '📉'} $s ${_p(q.changePct)}',
             '${q.name} : ${_f(q.close)} FCFA, volume ${_f(q.volume)}.'
-                '${positionsValue[s] != null ? ' Tu détiens ce titre (${_f(positionsValue[s]!)} FCFA).' : ''}'));
+                '${positionsValue[s] != null ? ' Tu détiens ce titre (${_f(positionsValue[s]!)} FCFA).' : ''}',
+          ),
+        );
       }
     }
 
     if (cfg.detachments) {
       for (final d in upcoming) {
         if (d.exDate == null) continue;
-        final days = DateTime(d.exDate!.year, d.exDate!.month, d.exDate!.day)
-            .difference(DateTime(t.year, t.month, t.day))
-            .inDays;
+        final days = DateTime(d.exDate!.year, d.exDate!.month, d.exDate!.day).difference(DateTime(t.year, t.month, t.day)).inDays;
         if (days < 0 || days > cfg.detachDays) continue;
         final mine = followed.contains(d.symbol);
         if (!mine && days > 2) continue; // toute la cote : seulement J-2
-        out.add(AlertEvent('det:${d.symbol}:${d.exDate!.toIso8601String().substring(0, 10)}', AlertKind.detach,
-            '💰 ${d.symbol} détache ${d.amount == null ? 'un dividende' : '${_f(d.amount!)} FCFA'} ${days == 0 ? "aujourd'hui" : days == 1 ? 'demain' : 'dans $days jours'}',
+        out.add(
+          AlertEvent(
+            'det:${d.symbol}:${d.exDate!.toIso8601String().substring(0, 10)}',
+            AlertKind.detach,
+            '💰 ${d.symbol} détache ${d.amount == null ? 'un dividende' : '${_f(d.amount!)} FCFA'} ${days == 0
+                ? "aujourd'hui"
+                : days == 1
+                ? 'demain'
+                : 'dans $days jours'}',
             '${d.company}${d.yieldPct == null ? '' : ' · rendement ${d.yieldPct!.toStringAsFixed(1).replaceAll('.', ',')} %'}. '
-                'Il faut détenir le titre avant la date de détachement (${d.exDate!.day.toString().padLeft(2, '0')}/${d.exDate!.month.toString().padLeft(2, '0')}).'));
+                'Il faut détenir le titre avant la date de détachement (${d.exDate!.day.toString().padLeft(2, '0')}/${d.exDate!.month.toString().padLeft(2, '0')}).',
+          ),
+        );
       }
     }
 
     if (cfg.operations) {
       for (final n in avis.where((n) => n.isOperation)) {
-        out.add(AlertEvent('doc:${n.url.isEmpty ? n.title : n.url}', AlertKind.operation,
+        out.add(
+          AlertEvent(
+            'doc:${n.url.isEmpty ? n.title : n.url}',
+            AlertKind.operation,
             n.source.startsWith('Presse') ? '📢 Presse : OPV / opération sur titres' : '📢 ${n.source} : opération sur titres',
             '${n.company.isEmpty ? '' : '${n.company} — '}${n.title}',
-            url: n.url));
+            url: n.url,
+          ),
+        );
       }
     }
 
     if (cfg.companyNews && followed.isNotEmpty) {
       final names = {
         for (final s in followed)
-          if (px[s] != null) s: _norm(px[s]!.name)
+          if (px[s] != null) s: _norm(px[s]!.name),
       };
       for (final n in annonces) {
         final c = _norm('${n.company} ${n.title}');
         final sym = names.entries
-            .where((e) => e.value.length >= 4 && (c.contains(e.value) || c.contains(e.value.split(' ').first) && e.value.split(' ').first.length >= 5))
+            .where(
+              (e) =>
+                  e.value.length >= 4 &&
+                  (c.contains(e.value) || c.contains(e.value.split(' ').first) && e.value.split(' ').first.length >= 5),
+            )
             .map((e) => e.key)
             .firstOrNull;
         if (sym == null) continue;
-        out.add(AlertEvent('doc:${n.url.isEmpty ? n.title : n.url}', AlertKind.company, '🏢 $sym : ${n.source}',
-            n.title, url: n.url));
+        out.add(AlertEvent('doc:${n.url.isEmpty ? n.title : n.url}', AlertKind.company, '🏢 $sym : ${n.source}', n.title, url: n.url));
       }
     }
 
@@ -171,11 +202,17 @@ class AlertEngine {
       final sorted = [...market.quotes]..sort((a, b) => b.changePct.compareTo(a.changePct));
       final c = market.indices.where((i) => i.name == 'BRVM-C').firstOrNull;
       final mine = followed.where(px.containsKey).map((s) => '$s ${_p(px[s]!.changePct)}').take(6).join(' · ');
-      out.add(AlertEvent('sum:${c?.value}:${c?.changePct}:${market.tradedValue}', AlertKind.summary, '📊 Clôture BRVM',
+      out.add(
+        AlertEvent(
+          'sum:${c?.value}:${c?.changePct}:${market.tradedValue}',
+          AlertKind.summary,
+          '📊 Clôture BRVM',
           '${c == null ? '' : 'BRVM-C ${c.value.toStringAsFixed(2).replaceAll('.', ',')} (${_p(c.changePct ?? 0)})\n'}'
               'Hausse : ${sorted.take(3).map((q) => '${q.symbol} ${_p(q.changePct)}').join(', ')}\n'
               'Baisse : ${sorted.reversed.take(3).map((q) => '${q.symbol} ${_p(q.changePct)}').join(', ')}'
-              '${mine.isEmpty ? '' : '\nTes titres : $mine'}'));
+              '${mine.isEmpty ? '' : '\nTes titres : $mine'}',
+        ),
+      );
     }
     return out;
   }
@@ -200,8 +237,7 @@ class AlertEngine {
     await p.reload(); // la tâche de fond et l'app partagent ces préférences
     final cfg = await AlertConfig.load();
     final errors = <String>[];
-    List<T> list<T>(String key, T Function(dynamic) f) =>
-        ((jsonDecode(p.getString(key) ?? '[]')) as List).map(f).toList();
+    List<T> list<T>(String key, T Function(dynamic) f) => ((jsonDecode(p.getString(key) ?? '[]')) as List).map(f).toList();
 
     final priceAlerts = list('alerts', (e) => Alert.fromJson(e));
     final wish = list('wishlist', (e) => WishItem.fromJson(e));
@@ -276,7 +312,7 @@ class AlertEngine {
       positionsValue: {
         for (final e in positions.entries)
           if (market?.quotes.any((q) => q.symbol == e.key) ?? false)
-            e.key: e.value.qty * market!.quotes.firstWhere((q) => q.symbol == e.key).close
+            e.key: e.value.qty * market!.quotes.firstWhere((q) => q.symbol == e.key).close,
       },
     );
 
@@ -300,11 +336,15 @@ class AlertEngine {
     if (press.length > 1) {
       fresh.removeWhere(press.contains);
       fresh.insert(
-          0,
-          AlertEvent('pressgrp:${press.map((e) => e.key).join().hashCode}', AlertKind.operation,
-              '📢 OPV & opérations : ${press.length} article${press.length > 1 ? 's' : ''} dans la presse',
-              press.take(6).map((e) => '• ${e.body}').join('\n'),
-              alsoKeys: press.map((e) => e.key).toList()));
+        0,
+        AlertEvent(
+          'pressgrp:${press.map((e) => e.key).join().hashCode}',
+          AlertKind.operation,
+          '📢 OPV & opérations : ${press.length} article${press.length > 1 ? 's' : ''} dans la presse',
+          press.take(6).map((e) => '• ${e.body}').join('\n'),
+          alsoKeys: press.map((e) => e.key).toList(),
+        ),
+      );
     }
     if (dryRun) return CheckResult(fresh, errors, videosChecked);
     if (docsDue) await p.setBool('alert_docs_seeded', true);

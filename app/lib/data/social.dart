@@ -51,26 +51,101 @@ class SocialReport {
   }
 
   String toPrompt() => [
-        'Buzz social/presse 30 jours pour "$query": ${posts.length} mentions, indice de ton $index/100 '
-            '($positives positives, $negatives négatives), 7j: ${buzz.$1} vs 7j précédents: ${buzz.$2}',
-        for (final p in posts.take(25)) '- [${p.source}/${p.outlet}] ${p.date?.toIso8601String().substring(0, 10) ?? ''} ${p.title}',
-        if (xSummary != null) 'Synthèse X (Grok): $xSummary',
-      ].join('\n');
+    'Buzz social/presse 30 jours pour "$query": ${posts.length} mentions, indice de ton $index/100 '
+        '($positives positives, $negatives négatives), 7j: ${buzz.$1} vs 7j précédents: ${buzz.$2}',
+    for (final p in posts.take(25)) '- [${p.source}/${p.outlet}] ${p.date?.toIso8601String().substring(0, 10) ?? ''} ${p.title}',
+    if (xSummary != null) 'Synthèse X (Grok): $xSummary',
+  ].join('\n');
 }
 
 /// Sentiment lexical FR/EN orienté marchés — local, sans IA, transparent.
 class Sentiment {
   static const _pos = [
-    'hausse', 'progresse', 'progression', 'bond', 'rebond', 'record', 'bénéfice', 'benefice', 'croissance', 'hausse du dividende',
-    'dividende en hausse', 'performance', 'surperform', 'gagne', 'gain', 'envol', 'grimpe', 'solide', 'renforce', 'succès', 'succes',
-    'sursouscri', 'excédent', 'amélior', 'amelior', 'résultat net en hausse', 'propulse', 'relief', 'à contre-courant', 'acquisition',
-    'expansion', 'investissement', 'notation relevée', 'relève', 'positive', 'optimis', 'rally', 'surge', 'profit', 'beat', 'upgrade',
+    'hausse',
+    'progresse',
+    'progression',
+    'bond',
+    'rebond',
+    'record',
+    'bénéfice',
+    'benefice',
+    'croissance',
+    'hausse du dividende',
+    'dividende en hausse',
+    'performance',
+    'surperform',
+    'gagne',
+    'gain',
+    'envol',
+    'grimpe',
+    'solide',
+    'renforce',
+    'succès',
+    'succes',
+    'sursouscri',
+    'excédent',
+    'amélior',
+    'amelior',
+    'résultat net en hausse',
+    'propulse',
+    'relief',
+    'à contre-courant',
+    'acquisition',
+    'expansion',
+    'investissement',
+    'notation relevée',
+    'relève',
+    'positive',
+    'optimis',
+    'rally',
+    'surge',
+    'profit',
+    'beat',
+    'upgrade',
   ];
   static const _neg = [
-    'baisse', 'recul', 'repli', 'chute', 'plonge', 'perte', 'pertes', 'déficit', 'deficit', 'dégrad', 'degrad', 'suspension', 'suspendu',
-    'sanction', 'crise', 'risque', 'inquiét', 'inquiet', 'sous pression', 'pression', 'effondr', 'dévisse', 'devisse', 'radiation',
-    'litige', 'fraude', 'retard', 'défaut', 'defaut', 'abaisse', 'négative', 'negative', 'morose', 'tension', 'perdu', 'perdus',
-    'decline', 'loss', 'downgrade', 'plunge', 'drop', 'warning',
+    'baisse',
+    'recul',
+    'repli',
+    'chute',
+    'plonge',
+    'perte',
+    'pertes',
+    'déficit',
+    'deficit',
+    'dégrad',
+    'degrad',
+    'suspension',
+    'suspendu',
+    'sanction',
+    'crise',
+    'risque',
+    'inquiét',
+    'inquiet',
+    'sous pression',
+    'pression',
+    'effondr',
+    'dévisse',
+    'devisse',
+    'radiation',
+    'litige',
+    'fraude',
+    'retard',
+    'défaut',
+    'defaut',
+    'abaisse',
+    'négative',
+    'negative',
+    'morose',
+    'tension',
+    'perdu',
+    'perdus',
+    'decline',
+    'loss',
+    'downgrade',
+    'plunge',
+    'drop',
+    'warning',
   ];
 
   /// Renvoie un score dans [-1, 1].
@@ -93,7 +168,10 @@ class SocialApi {
   static final SocialApi instance = SocialApi._();
   final _client = http.Client();
   static final _unesc = HtmlUnescape();
-  static const _ua = {'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9'};
+  static const _ua = {
+    'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36',
+    'Accept-Language': 'fr-FR,fr;q=0.9',
+  };
 
   /// YouTube sert une page mobile sans ytInitialData aux UA mobiles :
   /// on se présente comme un navigateur de bureau.
@@ -123,7 +201,25 @@ class SocialApi {
   /// Requête pertinente pour un titre : nom court de la société + BRVM.
   static String queryFor(String symbol, String? name) {
     if (name == null || name.isEmpty) return '$symbol BRVM';
-    const stop = {'COTE', "D'IVOIRE", 'IVOIRE', 'SENEGAL', 'BENIN', 'BURKINA', 'FASO', 'MALI', 'NIGER', 'TOGO', 'CI', 'SA', 'DU', 'DE', 'LA', 'LE', 'ET'};
+    const stop = {
+      'COTE',
+      "D'IVOIRE",
+      'IVOIRE',
+      'SENEGAL',
+      'BENIN',
+      'BURKINA',
+      'FASO',
+      'MALI',
+      'NIGER',
+      'TOGO',
+      'CI',
+      'SA',
+      'DU',
+      'DE',
+      'LA',
+      'LE',
+      'ET',
+    };
     final words = name.replaceAll('’', "'").split(RegExp(r'\s+')).where((w) => !stop.contains(w.toUpperCase())).take(3).join(' ');
     return '"$words" BRVM';
   }
@@ -159,11 +255,12 @@ class SocialApi {
     // dédoublonnage par titre normalisé
     final seen = <String>{};
     final cut = DateTime.now().subtract(const Duration(days: 31));
-    final out = posts
-        .where((p) => p.date == null || p.date!.isAfter(cut))
-        .where((p) => seen.add(p.title.toLowerCase().replaceAll(RegExp(r'\W'), '')))
-        .toList()
-      ..sort((a, b) => (b.date ?? DateTime(1900)).compareTo(a.date ?? DateTime(1900)));
+    final out =
+        posts
+            .where((p) => p.date == null || p.date!.isAfter(cut))
+            .where((p) => seen.add(p.title.toLowerCase().replaceAll(RegExp(r'\W'), '')))
+            .toList()
+          ..sort((a, b) => (b.date ?? DateTime(1900)).compareTo(a.date ?? DateTime(1900)));
     return SocialReport(query, out, errors, xSummary: xs, xCitations: cites);
   }
 
@@ -179,7 +276,10 @@ class SocialApi {
   }
 
   static String _t(String s) => _unesc0(s).replaceAll(RegExp('[\u200b\u200e\u200f\ufeff]'), '');
-  static String _unesc0(String s) => _unesc.convert(_unesc.convert(s.replaceAll(RegExp(r'<!\[CDATA\[|\]\]>'), '')).replaceAll(RegExp(r'<[^>]+>'), ' ')).replaceAll(RegExp(r'\s+'), ' ').trim();
+  static String _unesc0(String s) => _unesc
+      .convert(_unesc.convert(s.replaceAll(RegExp(r'<!\[CDATA\[|\]\]>'), '')).replaceAll(RegExp(r'<[^>]+>'), ' '))
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   static List<SocialPost> parseRss(String h, String source) {
     final out = <SocialPost>[];
@@ -196,14 +296,16 @@ class SocialApi {
         title = title.substring(0, dash);
       }
       final desc = _t(tag('description'));
-      out.add(SocialPost(
-        source: source,
-        outlet: outlet.isEmpty ? 'Presse' : outlet,
-        title: title,
-        text: desc.startsWith(title) ? '' : desc,
-        url: _t(tag('link')),
-        date: _rfc822(tag('pubDate')),
-      ));
+      out.add(
+        SocialPost(
+          source: source,
+          outlet: outlet.isEmpty ? 'Presse' : outlet,
+          title: title,
+          text: desc.startsWith(title) ? '' : desc,
+          url: _t(tag('link')),
+          date: _rfc822(tag('pubDate')),
+        ),
+      );
     }
     return out;
   }
@@ -219,9 +321,12 @@ class SocialApi {
 
   // ---------------------------------------------------------------- YouTube
   /// Recherche YouTube filtrée « ce mois-ci » (sp=EgIIBA%3D%3D), sans clé.
-  Future<List<SocialPost>> youtubeSearch(String q) async =>
-      parseYoutube(await _get('https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}&sp=EgIIBA%253D%253D&hl=fr&gl=CI',
-          desktop: true));
+  Future<List<SocialPost>> youtubeSearch(String q) async => parseYoutube(
+    await _get(
+      'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}&sp=EgIIBA%253D%253D&hl=fr&gl=CI',
+      desktop: true,
+    ),
+  );
 
   static List<SocialPost> parseYoutube(String h) {
     final i = h.indexOf('var ytInitialData = ');
@@ -250,7 +355,7 @@ class SocialApi {
           url: 'https://www.youtube.com/watch?v=${v['videoId']}',
           date: relativeDate(run(v['publishedTimeText'])),
           views: int.tryParse(run(v['viewCountText']).replaceAll(RegExp(r'[^0-9]'), '')),
-        )
+        ),
     ];
   }
 
@@ -278,16 +383,19 @@ class SocialApi {
     final now = DateTime.now();
     String d(DateTime x) => x.toIso8601String().substring(0, 10);
     final r = await _client
-        .post(Uri.parse('https://api.x.ai/v1/responses'),
-            headers: {'content-type': 'application/json', 'authorization': 'Bearer ${cfg.keys[Provider.grok]}'},
-            body: jsonEncode({
-              'model': cfg.models[Provider.grok],
-              'input': 'Que disent les gens sur X à propos de $q (Bourse BRVM, UEMOA) ces 30 derniers jours ? '
-                  'Réponds en français en 6 puces max : thèmes, ton (positif/négatif), comptes influents. Cite les posts.',
-              'tools': [
-                {'type': 'x_search', 'from_date': d(now.subtract(const Duration(days: 30))), 'to_date': d(now)}
-              ],
-            }))
+        .post(
+          Uri.parse('https://api.x.ai/v1/responses'),
+          headers: {'content-type': 'application/json', 'authorization': 'Bearer ${cfg.keys[Provider.grok]}'},
+          body: jsonEncode({
+            'model': cfg.models[Provider.grok],
+            'input':
+                'Que disent les gens sur X à propos de $q (Bourse BRVM, UEMOA) ces 30 derniers jours ? '
+                'Réponds en français en 6 puces max : thèmes, ton (positif/négatif), comptes influents. Cite les posts.',
+            'tools': [
+              {'type': 'x_search', 'from_date': d(now.subtract(const Duration(days: 30))), 'to_date': d(now)},
+            ],
+          }),
+        )
         .timeout(const Duration(seconds: 120));
     if (r.statusCode >= 300) throw Exception('xAI HTTP ${r.statusCode}: ${utf8.decode(r.bodyBytes)}');
     final j = jsonDecode(utf8.decode(r.bodyBytes));

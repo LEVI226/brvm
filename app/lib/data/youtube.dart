@@ -23,8 +23,14 @@ class YtVideo {
   YtVideo(this.id, this.title, this.channelId, this.channelTitle, this.published, {this.views});
   String get url => 'https://www.youtube.com/watch?v=$id';
   String get thumb => 'https://i.ytimg.com/vi/$id/mqdefault.jpg';
-  Map<String, dynamic> toJson() =>
-      {'id': id, 't': title, 'c': channelId, 'ct': channelTitle, 'p': published?.toIso8601String(), 'v': views};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    't': title,
+    'c': channelId,
+    'ct': channelTitle,
+    'p': published?.toIso8601String(),
+    'v': views,
+  };
   factory YtVideo.fromJson(Map<String, dynamic> j) =>
       YtVideo(j['id'], j['t'], j['c'], j['ct'] ?? '', DateTime.tryParse(j['p'] ?? ''), views: j['v']);
 }
@@ -81,15 +87,24 @@ class YoutubeFeeds {
       final id = tag('yt:videoId');
       if (id == null) continue;
       final views = RegExp(r'<media:statistics views="(\d+)"').firstMatch(e)?.group(1);
-      out.add(YtVideo(id, _unesc.convert(tag('title') ?? ''), tag('yt:channelId') ?? chanId, chanTitle,
-          DateTime.tryParse(tag('published') ?? ''), views: views == null ? null : int.parse(views)));
+      out.add(
+        YtVideo(
+          id,
+          _unesc.convert(tag('title') ?? ''),
+          tag('yt:channelId') ?? chanId,
+          chanTitle,
+          DateTime.tryParse(tag('published') ?? ''),
+          views: views == null ? null : int.parse(views),
+        ),
+      );
     }
     return out;
   }
 
   /// Page d'une chaîne (@pseudo) → identifiant UC… et nom.
   static (String?, String?) parseChannelPage(String html) {
-    final id = RegExp(r'"externalId":"(UC[\w-]{22})"').firstMatch(html)?.group(1) ??
+    final id =
+        RegExp(r'"externalId":"(UC[\w-]{22})"').firstMatch(html)?.group(1) ??
         RegExp(r'<link rel="canonical" href="https://www\.youtube\.com/channel/(UC[\w-]{22})"').firstMatch(html)?.group(1) ??
         RegExp(r'"channelId":"(UC[\w-]{22})"').firstMatch(html)?.group(1);
     final t = RegExp(r'<meta property="og:title" content="([^"]+)"').firstMatch(html)?.group(1);
@@ -97,8 +112,7 @@ class YoutubeFeeds {
   }
 
   /// Accepte : UC…, lien /channel/UC…, @pseudo ou lien youtube.com/@pseudo.
-  static String? directId(String input) =>
-      RegExp(r'(?:^|/channel/)(UC[\w-]{22})(?:$|[/?])').firstMatch(input.trim())?.group(1);
+  static String? directId(String input) => RegExp(r'(?:^|/channel/)(UC[\w-]{22})(?:$|[/?])').firstMatch(input.trim())?.group(1);
 
   static Future<YtChannel> resolve(String input) async {
     final s = input.trim();
@@ -139,15 +153,18 @@ class YoutubeFeeds {
     final out = <YtVideo>[];
     final errors = <String>[];
     for (var i = 0; i < chans.length; i += 6) {
-      await Future.wait(chans.skip(i).take(6).map((c) async {
-        try {
-          out.addAll((await fetch(c.id)).map((v) => v.channelTitle.isEmpty
-              ? YtVideo(v.id, v.title, v.channelId, c.title, v.published, views: v.views)
-              : v));
-        } catch (e) {
-          errors.add('${c.title} : $e');
-        }
-      }));
+      await Future.wait(
+        chans.skip(i).take(6).map((c) async {
+          try {
+            out.addAll(
+              (await fetch(c.id))
+                  .map((v) => v.channelTitle.isEmpty ? YtVideo(v.id, v.title, v.channelId, c.title, v.published, views: v.views) : v),
+            );
+          } catch (e) {
+            errors.add('${c.title} : $e');
+          }
+        }),
+      );
     }
     out.sort((a, b) => (b.published ?? DateTime(1900)).compareTo(a.published ?? DateTime(1900)));
     return (out, errors);

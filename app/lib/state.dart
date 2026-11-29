@@ -14,6 +14,7 @@ class MarketStore extends ChangeNotifier {
 
   MarketSnapshot? market;
   List<Dividend> dividends = [];
+
   /// BRVM-C sur ~3 mois pour le graphe d'en-tête.
   List<Candle> indexHistory = [];
   List<UpcomingDividend> upcoming = [];
@@ -30,17 +31,17 @@ class MarketStore extends ChangeNotifier {
 
   /// Rendement médian de la cote (dernier exercice, sikafinance).
   double? get medianYield {
-    final ys = divHistory.values
-        .map((d) => d.yieldPct.entries.where((e) => e.value != null).toList())
-        .where((l) => l.isNotEmpty)
-        .map((l) => (l..sort((a, b) => a.key.compareTo(b.key))).last.value!)
-        .toList()
-      ..sort();
+    final ys =
+        divHistory.values
+            .map((d) => d.yieldPct.entries.where((e) => e.value != null).toList())
+            .where((l) => l.isNotEmpty)
+            .map((l) => (l..sort((a, b) => a.key.compareTo(b.key))).last.value!)
+            .toList()
+          ..sort();
     return ys.isEmpty ? null : ys[ys.length ~/ 2];
   }
 
-  Map<String, double> get prices =>
-      {for (final q in market?.quotes ?? <Quote>[]) q.symbol: q.close};
+  Map<String, double> get prices => {for (final q in market?.quotes ?? <Quote>[]) q.symbol: q.close};
 
   double? lastDividend(String sym, {DateTime? priceDate}) {
     final official = dividends.where((d) => d.symbol == sym && d.netAmount != null).toList()
@@ -127,21 +128,63 @@ class MarketStore extends ChangeNotifier {
   DateTime _lastAlertCheck = DateTime(2000);
 
   /// Détachements à venir (≥ aujourd'hui ou date à préciser), toutes sources fusionnées.
-  List<({String symbol, String company, DateTime? exDate, DateTime? payDate, double? amount, double? yieldPct, String source, String? noticeUrl})> get nextDetachments {
+  List<
+    ({
+      String symbol,
+      String company,
+      DateTime? exDate,
+      DateTime? payDate,
+      double? amount,
+      double? yieldPct,
+      String source,
+      String? noticeUrl,
+    })
+  >
+  get nextDetachments {
     final today = DateTime.now();
     final t0 = DateTime(today.year, today.month, today.day);
-    final out = <({String symbol, String company, DateTime? exDate, DateTime? payDate, double? amount, double? yieldPct, String source, String? noticeUrl})>[];
+    final out =
+        <
+          ({
+            String symbol,
+            String company,
+            DateTime? exDate,
+            DateTime? payDate,
+            double? amount,
+            double? yieldPct,
+            String source,
+            String? noticeUrl,
+          })
+        >[];
     final seen = <String>{};
     for (final d in dividends) {
       if (d.exDate != null && !d.exDate!.isBefore(t0)) {
-        out.add((symbol: d.symbol, company: d.company, exDate: d.exDate, payDate: d.payDate, amount: d.netAmount, yieldPct: d.yieldPct, source: 'BRVM', noticeUrl: d.noticeUrl));
+        out.add((
+          symbol: d.symbol,
+          company: d.company,
+          exDate: d.exDate,
+          payDate: d.payDate,
+          amount: d.netAmount,
+          yieldPct: d.yieldPct,
+          source: 'BRVM',
+          noticeUrl: d.noticeUrl,
+        ));
         seen.add(d.symbol);
       }
     }
     for (final u in upcoming) {
       if (seen.contains(u.symbol)) continue;
       if (u.exDate == null || !u.exDate!.isBefore(t0)) {
-        out.add((symbol: u.symbol, company: u.company, exDate: u.exDate, payDate: null, amount: u.amount, yieldPct: u.yieldPct, source: 'Sika Finance', noticeUrl: null));
+        out.add((
+          symbol: u.symbol,
+          company: u.company,
+          exDate: u.exDate,
+          payDate: null,
+          amount: u.amount,
+          yieldPct: u.yieldPct,
+          source: 'Sika Finance',
+          noticeUrl: null,
+        ));
       }
     }
     out.sort((a, b) => (a.exDate ?? DateTime(2999)).compareTo(b.exDate ?? DateTime(2999)));
@@ -163,10 +206,14 @@ class MarketStore extends ChangeNotifier {
     ];
     final all = <NewsItem>[];
     final errors = <String>[];
-    for (final r in await Future.wait(jobs.map((j) => j.then((v) => v).catchError((e) {
+    for (final r in await Future.wait(
+      jobs.map(
+        (j) => j.then((v) => v).catchError((e) {
           errors.add('$e');
           return <NewsItem>[];
-        })))) {
+        }),
+      ),
+    )) {
       all.addAll(r);
     }
     final seen = <String>{};

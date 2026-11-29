@@ -37,6 +37,16 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
         final s = store.summary();
         final capital = s.totalValue(MarketStore.instance.prices);
         final quote = MarketStore.instance.market?.bySymbol(sym);
+        final vol = quote?.volume ?? double.infinity;
+        final liq = quote == null
+            ? null
+            : vol <= 0
+            ? 'Aucun titre $sym échangé à la dernière séance : un ordre réel risquerait de ne pas être exécuté.'
+            : q > vol
+            ? 'Seulement ${n0(vol)} titres échangés à la dernière séance : réduis la quantité (max ${n0(vol)}).'
+            : q > vol * .2
+            ? 'Ta quantité représente ${(q / vol * 100).toStringAsFixed(0)} % du volume de la dernière séance : exécution probablement étalée sur plusieurs jours.'
+            : null;
         final wish = PortfolioStore.instance.wishlist.where((w) => w.symbol == sym).firstOrNull;
         final soc = cachedSocial(SocialApi.queryFor(sym, quote?.name));
         final check = PreTradeCheck.evaluate(
@@ -144,6 +154,13 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                 ],
                 const SizedBox(height: 8),
                 Text('Cours : ${n0(px)} FCFA'),
+                // Hypothèses d'exécution explicites + liquidité de la dernière séance
+                Text(
+                  'Exécution simulée au dernier cours publié${MarketStore.instance.market == null ? '' : ' (${MarketStore.instance.market!.session})'}, '
+                  'en une fois. En réel : ordre à cours limité, exécution possible partielle ou nulle.',
+                  style: Theme.of(c).textTheme.bodySmall,
+                ),
+                if (liq != null) Text(liq, style: TextStyle(color: q > vol ? Colors.red : Colors.orange, fontSize: 12)),
                 Text('Montant : ${fcfa(q * px)}'),
                 Text('Frais simulés (${store.feePct.toStringAsFixed(2)} %) : ${fcfa(fees)}'),
                 Text('Total : ${fcfa(buy ? q * px + fees : q * px - fees)}', style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -181,7 +198,7 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
             FilledButton(
-              onPressed: px <= 0 || q <= 0 || (buy && check.score < 50 && !assume)
+              onPressed: px <= 0 || q <= 0 || q > vol || (buy && check.score < 50 && !assume)
                   ? null
                   : () async {
                       final e = await store.simulateOrder(sym, q, px, buy: buy);
@@ -379,17 +396,19 @@ Future<void> showTxDialog(BuildContext context, {String? symbol, double? price, 
                     ? (needsQty ? 'Saisis le prix unitaire.' : 'Saisis le montant.')
                     : null;
                 if (e != null) return set(() => err = e);
-                target.addTx(
-                  Tx(
-                    id: DateTime.now().microsecondsSinceEpoch.toString(),
-                    type: type,
-                    date: date,
-                    symbol: needsSym ? sym.text.trim().toUpperCase() : '',
-                    qty: needsQty ? p(qty)! : 0,
-                    price: price!,
-                    fees: needsFees ? (p(fees) ?? 0) : 0,
-                  ),
+                final t = Tx(
+                  id: DateTime.now().microsecondsSinceEpoch.toString(),
+                  type: type,
+                  date: date,
+                  symbol: needsSym ? sym.text.trim().toUpperCase() : '',
+                  qty: needsQty ? p(qty)! : 0,
+                  price: price!,
+                  fees: needsFees ? (p(fees) ?? 0) : 0,
                 );
+                // Intégrité : pas de vente au-delà du détenu, pas de liquidités négatives
+                final bad = PortfolioStore.checkTx(target.txs, t);
+                if (bad != null) return set(() => err = bad);
+                target.addTx(t);
                 Navigator.pop(c);
               },
               child: const Text('Enregistrer'),
@@ -491,6 +510,7 @@ class PortfolioScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
             children: [
+              if (s.issues.isNotEmpty) _IssuesCard(s.issues),
               if (virt)
                 Card(
                   color: Colors.amber.withValues(alpha: .15),
@@ -608,8 +628,17 @@ class PortfolioScreen extends StatelessWidget {
                         final d = await Clipboard.getData('text/plain');
                         try {
                           await store.importJson(d?.text ?? '');
+                          final n = store.summary().issues.length;
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Import réussi')));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  n == 0
+                                      ? 'Import réussi'
+                                      : 'Import réussi, mais $n incohérence${n > 1 ? 's' : ''} à corriger (voir en haut du portefeuille)',
+                                ),
+                              ),
+                            );
                           }
                         } catch (e) {
                           if (context.mounted) {
@@ -701,6 +730,42 @@ class PortfolioScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Bandeau des incohérences de l'historique (saisies anciennes ou import).
+class _IssuesCard extends StatelessWidget {
+  final List<TxIssue> issues;
+  const _IssuesCard(this.issues);
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      color: cs.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: cs.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${issues.length} incohérence${issues.length > 1 ? 's' : ''} : les chiffres ci-dessous en tiennent compte',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: cs.onErrorContainer),
+                  ),
+                ),
+              ],
+            ),
+            for (final i in issues.take(5)) Text('• ${i.message}', style: TextStyle(color: cs.onErrorContainer)),
+            if (issues.length > 5) Text('… et ${issues.length - 5} autre(s).', style: TextStyle(color: cs.onErrorContainer)),
+          ],
+        ),
+      ),
     );
   }
 }

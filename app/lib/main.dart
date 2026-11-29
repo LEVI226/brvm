@@ -32,47 +32,53 @@ Future<void> main() async {
   await PortfolioStore.virtual.load();
   await JournalStore.instance.load();
   MarketStore.instance.init(); // non bloquant : affiche le cache puis rafraîchit
+  // Autorisation des notifications : demandée une fois, quand la 1re alerte est créée
+  PortfolioStore.onFirstAlert = () async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool('notif_asked') ?? false) return;
+    await p.setBool('notif_asked', true);
+    await Channels.requestLocalPermission();
+  };
   runApp(const BrvmApp());
   // alertes : canal de notification + tâche de fond (non bloquant)
-  AlertConfig.load().then((c) async {
-    await Channels.initLocal();
-    await AlertScheduler.apply(c.backgroundMinutes);
-    // 1er lancement : demande l'autorisation des notifications (Android 13+)
-    final p = await SharedPreferences.getInstance();
-    if (c.local && !(p.getBool('notif_asked') ?? false)) {
-      await p.setBool('notif_asked', true);
-      await Channels.requestLocalPermission();
-    }
-  }).catchError((_) {});
+  AlertConfig.load()
+      .then((c) async {
+        await Channels.initLocal();
+        await AlertScheduler.apply(c.backgroundMinutes);
+        // L'autorisation des notifications est demandée à la création de la 1re alerte.
+      })
+      .catchError((_) {});
 }
 
 class BrvmApp extends StatelessWidget {
   const BrvmApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'BRVM Décision',
-        debugShowCheckedModeBanner: false,
-        theme: Brand.theme(Brightness.light),
-        darkTheme: Brand.theme(Brightness.dark),
-        locale: const Locale('fr'),
-        supportedLocales: const [Locale('fr'), Locale('en')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        // Respecte la taille de police système, plafonnée pour garder les tableaux lisibles.
-        builder: (context, child) => MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.4,
-          child: kDevFixtures
-              ? Stack(children: [
-                  child!,
-                  const Positioned(left: 0, right: 0, bottom: 84, child: Center(child: DevFixtureBar())),
-                ])
-              : child!,
-        ),
-        home: const Home(),
-      );
+    title: 'BRVM Décision',
+    debugShowCheckedModeBanner: false,
+    theme: Brand.theme(Brightness.light),
+    darkTheme: Brand.theme(Brightness.dark),
+    locale: const Locale('fr'),
+    supportedLocales: const [Locale('fr'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    // Respecte la taille de police système, plafonnée pour garder les tableaux lisibles.
+    builder: (context, child) => MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.4,
+      child: kDevFixtures
+          ? Stack(
+              children: [
+                child!,
+                const Positioned(left: 0, right: 0, bottom: 84, child: Center(child: DevFixtureBar())),
+              ],
+            )
+          : child!,
+    ),
+    home: const Home(),
+  );
 }
 
 class _Dest {
@@ -101,92 +107,119 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      final wide = c.maxWidth >= 840;
-      final extended = c.maxWidth >= 1200;
-      final market = MarketScreen(
-        onSelect: wide ? (s) => setState(() => selected = s) : null,
-        selected: wide ? selected : null,
-      );
-      final pages = <Widget>[
-        wide
-            ? Row(children: [
-                SizedBox(width: extended ? 460 : 400, child: market),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child: selected == null
-                        ? const EmptyState(
-                            icon: Icons.touch_app_outlined, title: 'Choisis un titre', subtitle: 'Sa fiche complète s\'affiche ici.')
-                        : StockScreen(key: ValueKey(selected), symbol: selected!),
-                  ),
-                ),
-              ])
-            : market,
-        const WatchScreen(),
-        const PortfolioScreen(),
-        const NewsScreen(),
-        const ToolsScreen(),
-      ];
-      final body = IndexedStack(index: tab, children: pages);
-      final appBar = AppBar(
-        title: Row(children: [
-          Image.asset('assets/icon/icon.png', width: 28, height: 28, semanticLabel: ''),
-          const SizedBox(width: 10),
-          Flexible(child: Text(_dests[tab].title, overflow: TextOverflow.ellipsis)),
-        ]),
-        actions: [
-          IconButton(
-            tooltip: 'Alertes & notifications',
-            icon: const Icon(Icons.notifications_none),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertsScreen())),
+    return LayoutBuilder(
+      builder: (context, c) {
+        // Classes de fenêtre Material 3 : compact < 600 ≤ moyen < 840 ≤ étendu
+        final medium = c.maxWidth >= 600;
+        final wide = c.maxWidth >= 840;
+        final extended = c.maxWidth >= 1200;
+        final market = MarketScreen(onSelect: wide ? (s) => setState(() => selected = s) : null, selected: wide ? selected : null);
+        final pages = <Widget>[
+          wide
+              ? Row(
+                  children: [
+                    SizedBox(width: extended ? 460 : 400, child: market),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: selected == null
+                            ? const EmptyState(
+                                icon: Icons.touch_app_outlined,
+                                title: 'Choisis un titre',
+                                subtitle: 'Sa fiche complète s\'affiche ici.',
+                              )
+                            : StockScreen(key: ValueKey(selected), symbol: selected!),
+                      ),
+                    ),
+                  ],
+                )
+              : market,
+          const WatchScreen(),
+          const PortfolioScreen(),
+          const NewsScreen(),
+          const ToolsScreen(),
+        ];
+        final stack = IndexedStack(index: tab, children: pages);
+        // Moyen (600-839) : un seul panneau, mais largeur de lecture bornée pour que
+        // le nom du titre et son cours ne soient pas séparés par tout l'écran.
+        final body = medium && !wide
+            ? Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: stack),
+              )
+            : stack;
+        final appBar = AppBar(
+          title: Row(
+            children: [
+              Image.asset('assets/icon/icon.png', width: 28, height: 28, semanticLabel: ''),
+              const SizedBox(width: 10),
+              Flexible(child: Text(_dests[tab].title, overflow: TextOverflow.ellipsis)),
+            ],
           ),
-          if (tab == 0)
-            ListenableBuilder(
-              listenable: MarketStore.instance,
-              builder: (c, _) => IconButton(
-                tooltip: 'Rafraîchir les cours',
-                icon: const Icon(Icons.refresh),
-                onPressed: MarketStore.instance.loading ? null : MarketStore.instance.refresh,
-              ),
+          actions: [
+            IconButton(
+              tooltip: 'Alertes & notifications',
+              icon: const Icon(Icons.notifications_none),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AlertsScreen())),
             ),
-        ],
-      );
-      if (!wide) {
+            if (tab == 0)
+              ListenableBuilder(
+                listenable: MarketStore.instance,
+                builder: (c, _) => IconButton(
+                  tooltip: 'Rafraîchir les cours',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: MarketStore.instance.loading ? null : MarketStore.instance.refresh,
+                ),
+              ),
+          ],
+        );
+        final narrowNav = MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 380;
+        if (!medium) {
+          return Scaffold(
+            appBar: appBar,
+            body: body,
+            bottomNavigationBar: NavigationBar(
+              // Écran étroit ou grande police : seul l'onglet actif affiche son libellé
+              // (sinon « Portefeuille » passe sur deux lignes).
+              labelBehavior: narrowNav
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              selectedIndex: tab,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: [
+                for (final d in _dests)
+                  NavigationDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selected),
+                    // ~64 dp par onglet : « Portefeuille » se coupait en deux lignes en grande police
+                    label: narrowNav && d.label == 'Portefeuille' ? 'Avoirs' : d.label,
+                    tooltip: d.label,
+                  ),
+              ],
+            ),
+          );
+        }
         return Scaffold(
           appBar: appBar,
-          body: body,
-          bottomNavigationBar: NavigationBar(
-            // Écran étroit ou grande police : seul l'onglet actif affiche son libellé
-            // (sinon « Portefeuille » passe sur deux lignes).
-            labelBehavior: MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 380
-                ? NavigationDestinationLabelBehavior.onlyShowSelected
-                : NavigationDestinationLabelBehavior.alwaysShow,
-            selectedIndex: tab,
-            onDestinationSelected: (i) => setState(() => tab = i),
-            destinations: [
-              for (final d in _dests) NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
+          body: Row(
+            children: [
+              NavigationRail(
+                extended: extended,
+                selectedIndex: tab,
+                labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                onDestinationSelected: (i) => setState(() => tab = i),
+                destinations: [
+                  for (final d in _dests)
+                    NavigationRailDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: Text(d.label)),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: body),
             ],
           ),
         );
-      }
-      return Scaffold(
-        appBar: appBar,
-        body: Row(children: [
-          NavigationRail(
-            extended: extended,
-            selectedIndex: tab,
-            labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
-            onDestinationSelected: (i) => setState(() => tab = i),
-            destinations: [
-              for (final d in _dests) NavigationRailDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: Text(d.label)),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: body),
-        ]),
-      );
-    });
+      },
+    );
   }
 }

@@ -63,6 +63,7 @@ class OnDeviceAi extends ChangeNotifier {
     (await SharedPreferences.getInstance()).setBool('local_ai_gpu', v);
     notifyListeners();
   }
+
   bool get downloading => progress != null;
 
   Future<void> _ensureInit() async {

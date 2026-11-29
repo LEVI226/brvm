@@ -81,7 +81,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         decoration: const InputDecoration(labelText: 'IA par défaut', helperText: 'Préside aussi le comité IA'),
         items: [
           for (final p in Provider.values)
-            DropdownMenuItem(value: p, child: Text(providerLabels[p]!, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            DropdownMenuItem(
+              value: p,
+              child: Text(providerLabels[p]!, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
         ],
         onChanged: (v) => cfg.defaultProvider = v!,
       ),

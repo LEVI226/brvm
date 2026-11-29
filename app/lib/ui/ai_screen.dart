@@ -36,12 +36,15 @@ Widget providerPicker(Provider value, ValueChanged<Provider> onChanged) {
       items: [
         for (final p in ready)
           DropdownMenuItem(
-              value: p,
-              child: Text(
-                  p == Provider.local
-                      ? 'Téléphone · ${localModelById(OnDeviceAi.instance.installed ?? '').label}'
-                      : '${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis)),
+            value: p,
+            child: Text(
+              p == Provider.local
+                  ? 'Téléphone · ${localModelById(OnDeviceAi.instance.installed ?? '').label}'
+                  : '${providerLabels[p]!.split(' ').first} · ${LlmConfig.instance.models[p]}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
       ],
       onChanged: (v) => v == null ? null : onChanged(v),
     ),

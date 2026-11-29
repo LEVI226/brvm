@@ -37,8 +37,7 @@ class Indicators {
     required this.signals,
   });
 
-  static double? sma(List<double> x, int n) =>
-      x.length < n ? null : x.sublist(x.length - n).reduce((a, b) => a + b) / n;
+  static double? sma(List<double> x, int n) => x.length < n ? null : x.sublist(x.length - n).reduce((a, b) => a + b) / n;
 
   static List<double?> smaSeries(List<double> x, int n) {
     final out = List<double?>.filled(x.length, null);
@@ -104,10 +103,7 @@ class Indicators {
     final h52 = y1.isEmpty ? null : y1.map((e) => e.high).reduce(max);
     final l52 = y1.isEmpty ? null : y1.map((e) => e.low).reduce(min);
     final vols = c.map((e) => e.volume).toList();
-    final av = vols.isEmpty
-        ? 0.0
-        : vols.sublist(max(0, vols.length - 20)).reduce((a, b) => a + b) /
-            min(20, vols.length);
+    final av = vols.isEmpty ? 0.0 : vols.sublist(max(0, vols.length - 20)).reduce((a, b) => a + b) / min(20, vols.length);
     final dy = (lastDividend != null && last > 0) ? lastDividend / last * 100 : null;
 
     final ind = _Partial(

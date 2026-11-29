@@ -65,39 +65,45 @@ class ErrorLogScreen extends StatelessWidget {
   const ErrorLogScreen({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: ErrorLog.instance,
-        builder: (context, _) {
-          final log = ErrorLog.instance;
-          return Scaffold(
-            appBar: AppBar(title: const Text('Journal des erreurs'), actions: [
-              IconButton(
-                  tooltip: 'Copier',
-                  icon: const Icon(Icons.copy),
-                  onPressed: log.entries.isEmpty
-                      ? null
-                      : () {
-                          Clipboard.setData(ClipboardData(text: log.asText()));
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Journal copié')));
-                        }),
-              IconButton(tooltip: 'Vider', icon: const Icon(Icons.delete_sweep), onPressed: log.entries.isEmpty ? null : log.clear),
-            ]),
-            body: log.entries.isEmpty
-                ? const Center(child: Text('Aucune erreur enregistrée 🎉'))
-                : ListView(children: [
-                    for (final e in log.entries)
-                      ExpansionTile(
-                        leading: const Icon(Icons.bug_report, color: Colors.red),
-                        title: Text(e['error'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('${e['date']?.substring(0, 19).replaceAll('T', ' ')} · v${e['version']} ${e['context']}'),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: SelectableText(e['stack'] ?? '', style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
-                          ),
-                        ],
-                      ),
-                  ]),
-          );
-        },
+    listenable: ErrorLog.instance,
+    builder: (context, _) {
+      final log = ErrorLog.instance;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Journal des erreurs'),
+          actions: [
+            IconButton(
+              tooltip: 'Copier',
+              icon: const Icon(Icons.copy),
+              onPressed: log.entries.isEmpty
+                  ? null
+                  : () {
+                      Clipboard.setData(ClipboardData(text: log.asText()));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Journal copié')));
+                    },
+            ),
+            IconButton(tooltip: 'Vider', icon: const Icon(Icons.delete_sweep), onPressed: log.entries.isEmpty ? null : log.clear),
+          ],
+        ),
+        body: log.entries.isEmpty
+            ? const Center(child: Text('Aucune erreur enregistrée 🎉'))
+            : ListView(
+                children: [
+                  for (final e in log.entries)
+                    ExpansionTile(
+                      leading: const Icon(Icons.bug_report, color: Colors.red),
+                      title: Text(e['error'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text('${e['date']?.substring(0, 19).replaceAll('T', ' ')} · v${e['version']} ${e['context']}'),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: SelectableText(e['stack'] ?? '', style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
       );
+    },
+  );
 }

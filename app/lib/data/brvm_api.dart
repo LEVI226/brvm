@@ -26,35 +26,28 @@ class BrvmApi {
     199: 'Services Publics',
     200: 'Télécommunications',
   };
-  static const _country = {
-    'C': 'ci', 'S': 'sn', 'B': 'bj', 'F': 'bf', 'T': 'tg', 'M': 'ml', 'N': 'ne'
-  };
+  static const _country = {'C': 'ci', 'S': 'sn', 'B': 'bj', 'F': 'bf', 'T': 'tg', 'M': 'ml', 'N': 'ne'};
   static const indexTickers = {'BRVM-C': 'BRVMC', 'BRVM-30': 'BRVM30'};
 
   String proxy = ''; // ex: https://corsproxy.io/?url=
   final _client = http.Client();
   static const _ua = {'User-Agent': 'Mozilla/5.0 BRVM-Decision/1.0'};
 
-  Uri _u(String url) =>
-      Uri.parse(proxy.isEmpty ? url : '$proxy${Uri.encodeComponent(url)}');
+  Uri _u(String url) => Uri.parse(proxy.isEmpty ? url : '$proxy${Uri.encodeComponent(url)}');
 
   Future<String> _get(String url) => _retry(() async {
-        final r = await _client
-            .get(_u(url), headers: _ua)
-            .timeout(const Duration(seconds: 40));
-        if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode} $url');
-        return utf8.decode(r.bodyBytes, allowMalformed: true);
-      });
+    final r = await _client.get(_u(url), headers: _ua).timeout(const Duration(seconds: 40));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode} $url');
+    return utf8.decode(r.bodyBytes, allowMalformed: true);
+  });
 
   Future<String> _postJson(String url, Map body) => _retry(() async {
-        final r = await _client
-            .post(_u(url),
-                headers: {..._ua, 'Content-Type': 'application/json'},
-                body: jsonEncode(body))
-            .timeout(const Duration(seconds: 40));
-        if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode} $url');
-        return utf8.decode(r.bodyBytes, allowMalformed: true);
-      });
+    final r = await _client
+        .post(_u(url), headers: {..._ua, 'Content-Type': 'application/json'}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 40));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode} $url');
+    return utf8.decode(r.bodyBytes, allowMalformed: true);
+  });
 
   Future<T> _retry<T>(Future<T> Function() f, {int tries = 4}) async {
     Object? last;
@@ -75,21 +68,23 @@ class BrvmApi {
     final snap = parseMarket(h);
     if (withSectors) {
       final prefs = await SharedPreferences.getInstance();
-      Map<String, dynamic> map =
-          jsonDecode(prefs.getString('sectors') ?? '{}') as Map<String, dynamic>;
-      final stale = DateTime.now().millisecondsSinceEpoch -
-              (prefs.getInt('sectors_ts') ?? 0) >
-          7 * 86400000;
+      Map<String, dynamic> map = jsonDecode(prefs.getString('sectors') ?? '{}') as Map<String, dynamic>;
+      final stale = DateTime.now().millisecondsSinceEpoch - (prefs.getInt('sectors_ts') ?? 0) > 7 * 86400000;
       if (map.isEmpty || stale) {
-        final results = await Future.wait(sectors.entries.map((e) async {
-          try {
-            final page = await _get('https://www.brvm.org/fr/cours-actions/${e.key}');
-            return parseQuotes(page).map((q) => MapEntry(q.symbol, e.value));
-          } catch (_) {
-            return const <MapEntry<String, String>>[];
-          }
-        }));
-        map = {for (final r in results) for (final e in r) e.key: e.value};
+        final results = await Future.wait(
+          sectors.entries.map((e) async {
+            try {
+              final page = await _get('https://www.brvm.org/fr/cours-actions/${e.key}');
+              return parseQuotes(page).map((q) => MapEntry(q.symbol, e.value));
+            } catch (_) {
+              return const <MapEntry<String, String>>[];
+            }
+          }),
+        );
+        map = {
+          for (final r in results)
+            for (final e in r) e.key: e.value,
+        };
         if (map.isNotEmpty) {
           await prefs.setString('sectors', jsonEncode(map));
           await prefs.setInt('sectors_ts', DateTime.now().millisecondsSinceEpoch);
@@ -100,14 +95,19 @@ class BrvmApi {
       }
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('last_market', jsonEncode({
-      'session': snap.session,
-      'closed': snap.closed,
-      'quotes': snap.quotes.map((q) => q.toJson()).toList(),
-      'indices': snap.indices.map((i) => [i.name, i.value, i.changePct]).toList(),
-      'tv': snap.tradedValue, 'ec': snap.equityCap, 'bc': snap.bondCap,
-      'ts': snap.fetchedAt.millisecondsSinceEpoch,
-    }));
+    await prefs.setString(
+      'last_market',
+      jsonEncode({
+        'session': snap.session,
+        'closed': snap.closed,
+        'quotes': snap.quotes.map((q) => q.toJson()).toList(),
+        'indices': snap.indices.map((i) => [i.name, i.value, i.changePct]).toList(),
+        'tv': snap.tradedValue,
+        'ec': snap.equityCap,
+        'bc': snap.bondCap,
+        'ts': snap.fetchedAt.millisecondsSinceEpoch,
+      }),
+    );
     return snap;
   }
 
@@ -121,10 +121,7 @@ class BrvmApi {
       session: j['session'] ?? '',
       closed: j['closed'] ?? true,
       quotes: (j['quotes'] as List).map((e) => Quote.fromJson(e)).toList(),
-      indices: (j['indices'] as List)
-          .map((e) => IndexValue(e[0], (e[1] as num).toDouble(),
-              (e[2] as num?)?.toDouble()))
-          .toList(),
+      indices: (j['indices'] as List).map((e) => IndexValue(e[0], (e[1] as num).toDouble(), (e[2] as num?)?.toDouble())).toList(),
       tradedValue: (j['tv'] as num?)?.toDouble(),
       equityCap: (j['ec'] as num?)?.toDouble(),
       bondCap: (j['bc'] as num?)?.toDouble(),
@@ -133,8 +130,7 @@ class BrvmApi {
   }
 
   // ------------------------------------------------------------ historique
-  static String sikaTicker(String sym) => indexTickers[sym] ??
-      '$sym.${_country[sym.substring(sym.length - 1)] ?? 'ci'}';
+  static String sikaTicker(String sym) => indexTickers[sym] ?? '$sym.${_country[sym.substring(sym.length - 1)] ?? 'ci'}';
 
   /// Historique quotidien sur [days] jours, mis en cache localement et
   /// complété de façon incrémentale.
@@ -174,8 +170,7 @@ class BrvmApi {
       addRange(wantStart, today);
     } else {
       if (!fetchedToday) addRange(newest.subtract(const Duration(days: 3)), today);
-      if (oldest!.isAfter(wantStart.add(const Duration(days: 7))) &&
-          !(prefs.getBool('${key}_start_reached') ?? false)) {
+      if (oldest!.isAfter(wantStart.add(const Duration(days: 7))) && !(prefs.getBool('${key}_start_reached') ?? false)) {
         addRange(wantStart, oldest);
       }
     }
@@ -183,8 +178,7 @@ class BrvmApi {
       // par lots de 6 requêtes pour ne pas se faire limiter
       final chunks = <List<Candle>>[];
       for (var i = 0; i < ranges.length; i += 6) {
-        chunks.addAll(await Future.wait(
-            ranges.sublist(i, min(i + 6, ranges.length)).map((r) => _sikaChunk(sym, r[0], r[1]))));
+        chunks.addAll(await Future.wait(ranges.sublist(i, min(i + 6, ranges.length)).map((r) => _sikaChunk(sym, r[0], r[1]))));
       }
       var emptyOld = true;
       for (var i = 0; i < chunks.length; i++) {
@@ -198,13 +192,11 @@ class BrvmApi {
       await prefs.setString(key, jsonEncode(list.map((c) => c.toJson()).toList()));
       await prefs.setString('${key}_day', _d(today));
     }
-    final list = cached.values.where((c) => !c.date.isBefore(wantStart)).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final list = cached.values.where((c) => !c.date.isBefore(wantStart)).toList()..sort((a, b) => a.date.compareTo(b.date));
     return list;
   }
 
-  static String _d(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static String _d(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<List<Candle>> _sikaChunk(String sym, DateTime a, DateTime b) async {
     final s = await _postJson('https://www.sikafinance.com/api/general/GetHistos', {
@@ -249,12 +241,9 @@ class BrvmApi {
   }
 
   // ------------------------------------------------------------ documents
-  Future<List<DocLink>> fetchBoc() async => parsePdfLinks(
-      await _get('https://www.brvm.org/fr/bulletins-officiels-de-la-cote'), 'boc_');
-  Future<List<DocLink>> fetchAg() async => parsePdfLinks(
-      await _get(
-          'https://www.brvm.org/fr/emetteurs/type-annonces/convocations-assemblees-generales'),
-      'assemblee');
+  Future<List<DocLink>> fetchBoc() async => parsePdfLinks(await _get('https://www.brvm.org/fr/bulletins-officiels-de-la-cote'), 'boc_');
+  Future<List<DocLink>> fetchAg() async =>
+      parsePdfLinks(await _get('https://www.brvm.org/fr/emetteurs/type-annonces/convocations-assemblees-generales'), 'assemblee');
 
   // ------------------------------------------------------------ actualités
   /// Avis officiels BRVM (OPV, introductions, premières cotations, splits…).
@@ -299,28 +288,40 @@ class BrvmApi {
   Future<List<NewsItem>> fetchPressOperations({int days = 60}) async {
     final out = <NewsItem>[];
     final seen = <String>{};
-    await Future.wait(pressOpQueries.map((q) async {
-      try {
-        final h = await _get('https://news.google.com/rss/search?q=${Uri.encodeQueryComponent('$q when:${days}d')}&hl=fr&gl=CI&ceid=CI:fr');
-        for (final p in SocialApi.parseRss(h, 'Presse')) {
-          final key = p.title.toLowerCase().replaceAll(RegExp(r'[^a-zà-ÿ0-9]'), '');
-          if (key.length < 12 || !seen.add(key.substring(0, min(60, key.length)))) continue;
-          final title = p.title.endsWith(' - ${p.outlet}') ? p.title.substring(0, p.title.length - p.outlet.length - 3) : p.title;
-          out.add(NewsItem(date: p.date, title: title, source: 'Presse · ${p.outlet}', url: p.url,
-              summary: p.text.startsWith(title.substring(0, min(30, title.length))) ? '' : p.text));
-        }
-      } catch (_) {}
-    }));
+    await Future.wait(
+      pressOpQueries.map((q) async {
+        try {
+          final h = await _get(
+            'https://news.google.com/rss/search?q=${Uri.encodeQueryComponent('$q when:${days}d')}&hl=fr&gl=CI&ceid=CI:fr',
+          );
+          for (final p in SocialApi.parseRss(h, 'Presse')) {
+            final key = p.title.toLowerCase().replaceAll(RegExp(r'[^a-zà-ÿ0-9]'), '');
+            if (key.length < 12 || !seen.add(key.substring(0, min(60, key.length)))) continue;
+            final title = p.title.endsWith(' - ${p.outlet}') ? p.title.substring(0, p.title.length - p.outlet.length - 3) : p.title;
+            out.add(
+              NewsItem(
+                date: p.date,
+                title: title,
+                source: 'Presse · ${p.outlet}',
+                url: p.url,
+                summary: p.text.startsWith(title.substring(0, min(30, title.length))) ? '' : p.text,
+              ),
+            );
+          }
+        } catch (_) {}
+      }),
+    );
     if (out.isEmpty) throw Exception('Presse injoignable');
     return out.where((n) => n.isOperation && isBrvmRelated(n)).toList();
   }
 
-  static final _brvmCtx = RegExp(r'BRVM|bourse r[ée]gionale|UEMOA|UMOA|Abidjan|Côte d.Ivoire|Burkina|S[ée]n[ée]gal|B[ée]nin|Togo|Mali|Niger',
-      caseSensitive: false);
+  static final _brvmCtx = RegExp(
+    r'BRVM|bourse r[ée]gionale|UEMOA|UMOA|Abidjan|Côte d.Ivoire|Burkina|S[ée]n[ée]gal|B[ée]nin|Togo|Mali|Niger',
+    caseSensitive: false,
+  );
   static bool isBrvmRelated(NewsItem n) => _brvmCtx.hasMatch('${n.title} ${n.summary} ${n.source}');
 
-  Future<List<NewsItem>> fetchSikaNews() async =>
-      parseSikaNews(await _get('https://www.sikafinance.com/marches/actualites_bourse_brvm'));
+  Future<List<NewsItem>> fetchSikaNews() async => parseSikaNews(await _get('https://www.sikafinance.com/marches/actualites_bourse_brvm'));
 
   /// Détachements à venir + historique 4 ans des dividendes (sikafinance).
   Future<(List<UpcomingDividend>, List<DividendHistory>)> fetchSikaDividends() async =>
@@ -340,13 +341,15 @@ class BrvmApi {
       final pdf = RegExp(r'href="(https?://[^"]+)"').firstMatch(row);
       final title = cell('title');
       if (title.isEmpty) continue;
-      out.add(NewsItem(
-        date: d != null ? DateTime.tryParse(d.group(1)!) : null,
-        title: title,
-        source: source,
-        url: pdf?.group(1) ?? '',
-        company: cell('og-group-ref'),
-      ));
+      out.add(
+        NewsItem(
+          date: d != null ? DateTime.tryParse(d.group(1)!) : null,
+          title: title,
+          source: source,
+          url: pdf?.group(1) ?? '',
+          company: cell('og-group-ref'),
+        ),
+      );
     }
     return out;
   }
@@ -359,13 +362,15 @@ class BrvmApi {
       if (t == null) continue;
       final c = RegExp(r'class="news-chapeau"[^>]*>(.*?)</div>', dotAll: true).firstMatch(it);
       final d = RegExp(r'datetime="([^"]+)"').firstMatch(it);
-      out.add(NewsItem(
-        date: d != null ? DateTime.tryParse(d.group(1)!) : null,
-        title: txt(t.group(2)!),
-        source: 'Sika Finance',
-        url: 'https://www.sikafinance.com${t.group(1)}',
-        summary: c != null ? txt(c.group(1)!) : '',
-      ));
+      out.add(
+        NewsItem(
+          date: d != null ? DateTime.tryParse(d.group(1)!) : null,
+          title: txt(t.group(2)!),
+          source: 'Sika Finance',
+          url: 'https://www.sikafinance.com${t.group(1)}',
+          summary: c != null ? txt(c.group(1)!) : '',
+        ),
+      );
     }
     return out;
   }
@@ -380,13 +385,15 @@ class BrvmApi {
         final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true).allMatches(r.group(1)!).map((e) => e.group(1)!).toList();
         if (c.length < 4) continue;
         final dm = RegExp(r'(\d{2})/(\d{2})/(\d{4})').firstMatch(txt(c[0]));
-        up.add(UpcomingDividend(
-          sym(c[1]),
-          txt(c[1]),
-          dm != null ? DateTime(int.parse(dm.group(3)!), int.parse(dm.group(2)!), int.parse(dm.group(1)!)) : null,
-          numOf(c[2]),
-          numOf(c[3]),
-        ));
+        up.add(
+          UpcomingDividend(
+            sym(c[1]),
+            txt(c[1]),
+            dm != null ? DateTime(int.parse(dm.group(3)!), int.parse(dm.group(2)!), int.parse(dm.group(1)!)) : null,
+            numOf(c[2]),
+            numOf(c[3]),
+          ),
+        );
       }
     }
     final t2 = RegExp(r'id="tblDiv2">(.*?)</table>', dotAll: true).firstMatch(h);
@@ -408,16 +415,9 @@ class BrvmApi {
   }
 
   static final _unesc = HtmlUnescape();
-  static String txt(String s) => _unesc
-      .convert(s.replaceAll(RegExp(r'<[^>]+>'), ''))
-      .replaceAll('\u00a0', ' ')
-      .trim();
+  static String txt(String s) => _unesc.convert(s.replaceAll(RegExp(r'<[^>]+>'), '')).replaceAll('\u00a0', ' ').trim();
   static double? numOf(String s) {
-    final t = txt(s)
-        .replaceAll('FCFA', '')
-        .replaceAll('%', '')
-        .replaceAll(RegExp(r'[\s\u202f]'), '')
-        .replaceAll(',', '.');
+    final t = txt(s).replaceAll('FCFA', '').replaceAll('%', '').replaceAll(RegExp(r'[\s\u202f]'), '').replaceAll(',', '.');
     return double.tryParse(t);
   }
 
@@ -428,20 +428,19 @@ class BrvmApi {
     final body = h.substring(i, end < 0 ? h.length : end);
     final out = <Quote>[];
     for (final row in RegExp(r'<tr>(.*?)</tr>', dotAll: true).allMatches(body)) {
-      final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true)
-          .allMatches(row.group(1)!)
-          .map((m) => m.group(1)!)
-          .toList();
+      final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true).allMatches(row.group(1)!).map((m) => m.group(1)!).toList();
       if (c.length >= 7) {
-        out.add(Quote(
-          symbol: txt(c[0]),
-          name: txt(c[1]),
-          volume: numOf(c[2]) ?? 0,
-          previous: numOf(c[3]) ?? 0,
-          open: numOf(c[4]) ?? 0,
-          close: numOf(c[5]) ?? 0,
-          changePct: numOf(c[6]) ?? 0,
-        ));
+        out.add(
+          Quote(
+            symbol: txt(c[0]),
+            name: txt(c[1]),
+            volume: numOf(c[2]) ?? 0,
+            previous: numOf(c[3]) ?? 0,
+            open: numOf(c[4]) ?? 0,
+            close: numOf(c[5]) ?? 0,
+            changePct: numOf(c[6]) ?? 0,
+          ),
+        );
       }
     }
     return out;
@@ -455,10 +454,7 @@ class BrvmApi {
     if (i >= 0) {
       final body = h.substring(i, h.indexOf('</table>', i));
       for (final row in RegExp(r'<tr>(.*?)</tr>', dotAll: true).allMatches(body)) {
-        final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true)
-            .allMatches(row.group(1)!)
-            .map((m) => m.group(1)!)
-            .toList();
+        final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true).allMatches(row.group(1)!).map((m) => m.group(1)!).toList();
         if (c.length < 2) continue;
         final label = txt(c[0]);
         final v = numOf(c[1]);
@@ -506,8 +502,10 @@ class BrvmApi {
     final out = <Dividend>[];
     for (final row in RegExp(r'<tr\b[^>]*>(.*?)</tr>', dotAll: true).allMatches(h)) {
       final cells = {
-        for (final cell in RegExp(r'<td class="views-field views-field-([^" ]+)[^"]*"[^>]*>(.*?)</td>', dotAll: true)
-            .allMatches(row.group(1)!))
+        for (final cell in RegExp(
+          r'<td class="views-field views-field-([^" ]+)[^"]*"[^>]*>(.*?)</td>',
+          dotAll: true,
+        ).allMatches(row.group(1)!))
           cell.group(1)!: cell.group(2)!,
       };
       final company = txt(cells['field-emetteur-esv'] ?? '');
@@ -523,16 +521,18 @@ class BrvmApi {
       final href = RegExp(r'href="([^"]+)"').firstMatch(cells['field-avis-dividende-esv'] ?? '')?.group(1);
       final notice = href == null ? null : Uri.parse(dividendCalendarUrl).resolve(_unesc.convert(href));
       final net = txt(cells['field-montant-du-dividende-net'] ?? '').replaceAll(RegExp(r'F\s*CFA|XOF'), '');
-      out.add(Dividend(
-        symbol: _dividendSymbols[company.toUpperCase()] ?? '',
-        company: company,
-        netAmount: numOf(net),
-        exDate: date('field-date-ex-dividende'),
-        payDate: payDate,
-        status: 'BRVM',
-        fiscalYear: date('field-exercice-comptable-esv')?.year,
-        noticeUrl: notice?.scheme == 'https' && notice?.host == 'www.brvm.org' ? notice.toString() : null,
-      ));
+      out.add(
+        Dividend(
+          symbol: _dividendSymbols[company.toUpperCase()] ?? '',
+          company: company,
+          netAmount: numOf(net),
+          exDate: date('field-date-ex-dividende'),
+          payDate: payDate,
+          status: 'BRVM',
+          fiscalYear: date('field-exercice-comptable-esv')?.year,
+          noticeUrl: notice?.scheme == 'https' && notice?.host == 'www.brvm.org' ? notice.toString() : null,
+        ),
+      );
     }
     return out;
   }
@@ -578,13 +578,9 @@ class BrvmApi {
   };
 
   static List<DocLink> parsePdfLinks(String h, String pattern) {
-    final urls = RegExp(r'href="(https://www\.brvm\.org/sites/default/files/[^"]+\.pdf)"')
-        .allMatches(h)
-        .map((m) => m.group(1)!)
-        .where((u) => u.contains(pattern))
-        .toSet()
-        .toList()
-      ..sort((a, b) => b.compareTo(a));
+    final urls = RegExp(
+      r'href="(https://www\.brvm\.org/sites/default/files/[^"]+\.pdf)"',
+    ).allMatches(h).map((m) => m.group(1)!).where((u) => u.contains(pattern)).toSet().toList()..sort((a, b) => b.compareTo(a));
     return urls.map((u) {
       var name = Uri.decodeComponent(u.split('/').last).replaceAll('.pdf', '');
       final boc = RegExp(r'boc_(\d{4})(\d{2})(\d{2})').firstMatch(name);

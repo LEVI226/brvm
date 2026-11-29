@@ -39,10 +39,13 @@ class AlertScheduler {
   /// Lance une vérification en arrière-plan dans ~10 s (on peut fermer l'app).
   static Future<void> runOnceSoon() async {
     await _ensure();
-    await Workmanager().registerOneOffTask('$kAlertTask-once', kAlertTask,
-        initialDelay: const Duration(seconds: 10),
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingWorkPolicy.replace);
+    await Workmanager().registerOneOffTask(
+      '$kAlertTask-once',
+      kAlertTask,
+      initialDelay: const Duration(seconds: 10),
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+    );
   }
 
   /// [changed] : réglage modifié → on remplace la planification ; sinon on

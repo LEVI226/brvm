@@ -414,6 +414,10 @@ class _AutoCard extends StatelessWidget {
                 ),
               ],
             ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(a.explain, style: Theme.of(context).textTheme.bodySmall),
+            ),
             const SizedBox(height: 8),
             for (final p in a.positives) Text('✅ $p'),
             for (final p in a.watch) Text('👀 $p'),
@@ -554,7 +558,7 @@ class _IndicatorsCard extends StatelessWidget {
                 ScoreGauge(i.score, size: 52, label: 'Score quantitatif'),
               ],
             ),
-            Text('Tendance · momentum · RSI · rendement · risque', style: TextStyle(fontSize: 11, color: sc)),
+            Text('Tendance · momentum · RSI · rendement · risque — calculé sur les cours seuls', style: TextStyle(fontSize: 11, color: sc)),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,

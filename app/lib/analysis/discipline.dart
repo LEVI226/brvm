@@ -13,24 +13,60 @@ class Principle {
 }
 
 const marketWizardsPrinciples = [
-  Principle('🔥', 'La motivation', 'Les meilleurs veulent réellement réussir et persévèrent malgré les obstacles.',
-      'Fixe-toi un objectif écrit (ex. revenu en dividendes visé) et suis-le dans le simulateur de projection.'),
-  Principle('🧭', 'La confiance dans sa méthode', 'Ils sont convaincus de gagner sur le long terme parce qu\'ils maîtrisent leur approche.',
-      'Teste ta méthode dans le portefeuille virtuel et le backtest avant d\'engager du vrai argent.'),
-  Principle('📐', 'Une méthode, et la discipline', 'Chacun a trouvé une approche qui lui correspond et s\'y tient. « Discipline » est le mot le plus cité.',
-      'Écris ton plan (entrée, stop, objectif) AVANT chaque ordre — l\'app te le demande.'),
-  Principle('⏱️', 'Le sérieux', 'Ils consacrent beaucoup de temps à l\'analyse et à la préparation.',
-      'Lis le BOC, les avis et les communiqués de tes titres (onglet Actus) avant d\'agir.'),
-  Principle('🛡️', 'Le contrôle du risque', 'Une gestion du risque stricte est au cœur de presque toutes leurs stratégies.',
-      'Risque max 1 à 2 % du capital par position ; taille calculée depuis ton stop, pas depuis ton enthousiasme.'),
-  Principle('🧘', 'La patience', 'Attendre que la bonne opportunité se présente plutôt que de forcer les trades.',
-      'Utilise la wishlist : prix cible + alerte. N\'achète que dans ta zone d\'achat.'),
-  Principle('🐺', 'L\'indépendance', 'Agir indépendamment de la foule est un point souvent souligné.',
-      'Méfie-toi des titres à +7,5 % avec un buzz record : c\'est souvent la foule qui achète.'),
-  Principle('📉', 'Accepter de perdre', 'Les pertes font partie du jeu ; l\'essentiel est qu\'elles restent petites.',
-      'Accepte la perte max avant d\'acheter. Coupe au stop, sans renégocier.'),
-  Principle('❤️', 'Aimer ce qu\'on fait', 'Tous aiment profondément leur activité.',
-      'Tiens ton journal : revois tes trades chaque mois pour apprendre.'),
+  Principle(
+    '🔥',
+    'La motivation',
+    'Les meilleurs veulent réellement réussir et persévèrent malgré les obstacles.',
+    'Fixe-toi un objectif écrit (ex. revenu en dividendes visé) et suis-le dans le simulateur de projection.',
+  ),
+  Principle(
+    '🧭',
+    'La confiance dans sa méthode',
+    'Ils sont convaincus de gagner sur le long terme parce qu\'ils maîtrisent leur approche.',
+    'Teste ta méthode dans le portefeuille virtuel et le backtest avant d\'engager du vrai argent.',
+  ),
+  Principle(
+    '📐',
+    'Une méthode, et la discipline',
+    'Chacun a trouvé une approche qui lui correspond et s\'y tient. « Discipline » est le mot le plus cité.',
+    'Écris ton plan (entrée, stop, objectif) AVANT chaque ordre — l\'app te le demande.',
+  ),
+  Principle(
+    '⏱️',
+    'Le sérieux',
+    'Ils consacrent beaucoup de temps à l\'analyse et à la préparation.',
+    'Lis le BOC, les avis et les communiqués de tes titres (onglet Actus) avant d\'agir.',
+  ),
+  Principle(
+    '🛡️',
+    'Le contrôle du risque',
+    'Une gestion du risque stricte est au cœur de presque toutes leurs stratégies.',
+    'Risque max 1 à 2 % du capital par position ; taille calculée depuis ton stop, pas depuis ton enthousiasme.',
+  ),
+  Principle(
+    '🧘',
+    'La patience',
+    'Attendre que la bonne opportunité se présente plutôt que de forcer les trades.',
+    'Utilise la wishlist : prix cible + alerte. N\'achète que dans ta zone d\'achat.',
+  ),
+  Principle(
+    '🐺',
+    'L\'indépendance',
+    'Agir indépendamment de la foule est un point souvent souligné.',
+    'Méfie-toi des titres à +7,5 % avec un buzz record : c\'est souvent la foule qui achète.',
+  ),
+  Principle(
+    '📉',
+    'Accepter de perdre',
+    'Les pertes font partie du jeu ; l\'essentiel est qu\'elles restent petites.',
+    'Accepte la perte max avant d\'acheter. Coupe au stop, sans renégocier.',
+  ),
+  Principle(
+    '❤️',
+    'Aimer ce qu\'on fait',
+    'Tous aiment profondément leur activité.',
+    'Tiens ton journal : revois tes trades chaque mois pour apprendre.',
+  ),
 ];
 
 /// Plan de trade attaché à un ordre (journal).
@@ -67,21 +103,29 @@ class TradePlan {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id, 's': symbol, 'd': date.toIso8601String(), 'e': entry, 'st': stop, 't': target, 'q': qty,
-        'th': thesis, 'ds': disciplineScore, 'v': virtual,
-      };
+    'id': id,
+    's': symbol,
+    'd': date.toIso8601String(),
+    'e': entry,
+    'st': stop,
+    't': target,
+    'q': qty,
+    'th': thesis,
+    'ds': disciplineScore,
+    'v': virtual,
+  };
   factory TradePlan.fromJson(Map<String, dynamic> j) => TradePlan(
-        id: j['id'],
-        symbol: j['s'],
-        date: DateTime.parse(j['d']),
-        entry: (j['e'] as num).toDouble(),
-        stop: (j['st'] as num).toDouble(),
-        target: (j['t'] as num).toDouble(),
-        qty: (j['q'] as num).toDouble(),
-        thesis: j['th'] ?? '',
-        disciplineScore: j['ds'] ?? 0,
-        virtual: j['v'] ?? true,
-      );
+    id: j['id'],
+    symbol: j['s'],
+    date: DateTime.parse(j['d']),
+    entry: (j['e'] as num).toDouble(),
+    stop: (j['st'] as num).toDouble(),
+    target: (j['t'] as num).toDouble(),
+    qty: (j['q'] as num).toDouble(),
+    thesis: j['th'] ?? '',
+    disciplineScore: j['ds'] ?? 0,
+    virtual: j['v'] ?? true,
+  );
 }
 
 class JournalStore extends ChangeNotifier {
@@ -151,8 +195,12 @@ class PositionSizing {
       w.add('Plafonné à $maxPositionPct % du capital (concentration).');
     }
     final dist = (1 - stop / entry) * 100;
-    if (dist < 3) w.add('Stop très serré (${dist.toStringAsFixed(1)} %) : sur la BRVM un titre peu liquide peut le toucher par simple bruit.');
-    if (dist > 7.5) w.add('Stop à ${dist.toStringAsFixed(1)} % : au-delà de la limite quotidienne de ±7,5 %, il peut falloir plusieurs séances pour sortir.');
+    if (dist < 3)
+      w.add('Stop très serré (${dist.toStringAsFixed(1)} %) : sur la BRVM un titre peu liquide peut le toucher par simple bruit.');
+    if (dist > 7.5)
+      w.add(
+        'Stop à ${dist.toStringAsFixed(1)} % : au-delà de la limite quotidienne de ±7,5 %, il peut falloir plusieurs séances pour sortir.',
+      );
     if (avgVolume20 != null && avgVolume20 > 0 && q > avgVolume20 * 0.2) {
       w.add('Ta quantité dépasse 20 % du volume moyen quotidien (${avgVolume20.toStringAsFixed(0)}) : entrée et sortie lentes.');
     }

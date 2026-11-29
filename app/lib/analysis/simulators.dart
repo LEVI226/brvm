@@ -14,9 +14,14 @@ class BacktestDividendCredit {
   final double eligibleShares, receivedAmount;
   final bool isOfficial;
 
-  const BacktestDividendCredit({required this.exDate, required this.payDate,
-    required this.creditDate, required this.eligibleShares,
-    required this.receivedAmount, required this.isOfficial});
+  const BacktestDividendCredit({
+    required this.exDate,
+    required this.payDate,
+    required this.creditDate,
+    required this.eligibleShares,
+    required this.receivedAmount,
+    required this.isOfficial,
+  });
 }
 
 class BacktestResult {
@@ -25,8 +30,17 @@ class BacktestResult {
   final double? cagr;
   final double maxDrawdown;
   final List<BacktestDividendCredit> dividendCredits;
-  BacktestResult(this.points, this.invested, this.finalValue, this.shares, this.dividends, this.fees, this.cagr, this.maxDrawdown,
-      {this.dividendCredits = const []});
+  BacktestResult(
+    this.points,
+    this.invested,
+    this.finalValue,
+    this.shares,
+    this.dividends,
+    this.fees,
+    this.cagr,
+    this.maxDrawdown, {
+    this.dividendCredits = const [],
+  });
   int get officialPayments => dividendCredits.where((credit) => credit.isOfficial).length;
   int get estimatedPayments => dividendCredits.length - officialPayments;
   double get gain => finalValue - invested;
@@ -62,8 +76,11 @@ class Backtest {
     double cash = 0, divCash = 0, shares = 0, invested = 0, divs = 0, fees = 0;
     final pts = <SimPoint>[];
     final dividendCredits = <BacktestDividendCredit>[];
-    final payments = _dividendSchedule(officialDividends,
-        includeEstimatedDividends ? dividendsByYear : const {}, priceBasisDate ?? c.last.date);
+    final payments = _dividendSchedule(
+      officialDividends,
+      includeEstimatedDividends ? dividendsByYear : const {},
+      priceBasisDate ?? c.last.date,
+    );
     final byDetachment = [...payments]..sort((a, b) => a.exDate.compareTo(b.exDate));
     payments.sort((a, b) => a.payDate.compareTo(b.payDate));
     var nextEx = 0, nextPayment = 0;
@@ -105,14 +122,16 @@ class Backtest {
         if (payment.eligibleShares == 0) continue;
         final received = payment.eligibleShares * payment.amount;
         paidToday += received;
-        dividendCredits.add(BacktestDividendCredit(
-          exDate: payment.exDate,
-          payDate: payment.payDate,
-          creditDate: session,
-          eligibleShares: payment.eligibleShares,
-          receivedAmount: received,
-          isOfficial: payment.isOfficial,
-        ));
+        dividendCredits.add(
+          BacktestDividendCredit(
+            exDate: payment.exDate,
+            payDate: payment.payDate,
+            creditDate: session,
+            eligibleShares: payment.eligibleShares,
+            receivedAmount: received,
+            isOfficial: payment.isOfficial,
+          ),
+        );
       }
       divs += paidToday;
       if (paidToday > 0 && reinvest) {
@@ -136,12 +155,10 @@ class Backtest {
       peak = max(peak, ratio);
       if (peak > 0) mdd = min(mdd, ratio / peak - 1);
     }
-    return BacktestResult(pts, invested, fv, shares, divs, fees, cagr, mdd * 100,
-        dividendCredits: List.unmodifiable(dividendCredits));
+    return BacktestResult(pts, invested, fv, shares, divs, fees, cagr, mdd * 100, dividendCredits: List.unmodifiable(dividendCredits));
   }
 
-  static List<_DividendPayment> _dividendSchedule(
-      List<Dividend> official, Map<int, double?> estimates, DateTime priceBasisDate) {
+  static List<_DividendPayment> _dividendSchedule(List<Dividend> official, Map<int, double?> estimates, DateTime priceBasisDate) {
     final payments = <_DividendPayment>[];
     final coveredYears = <int>{};
     final seenDates = <(DateTime, DateTime)>{};
