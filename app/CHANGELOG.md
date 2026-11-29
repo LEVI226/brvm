@@ -3,6 +3,18 @@
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 `version: X.Y.Z+N` dans `pubspec.yaml` : X.Y.Z = versionName, N = versionCode (toujours croissant).
 
+## [2.6.0] — 2026-11-29
+Parcours prioritaire validé : **préparer un achat** (fiche → plan → cible → alerte).
+### Ajouté
+- Fiche titre : bouton « Préparer un achat » (ou « Mon plan : achat à … » s'il existe). L'écran guide en 3 étapes : prix visé (puces Au cours / −3 / −5 / −7 %) et budget, stop et objectif, thèse ; puis affiche le plan chiffré : quantité, frais, total débité, écart au cours, perte si stop, gain si objectif, gain/risque, rendement du dividende au prix visé.
+- Contrôles : stop ≥ prix ou objectif ≤ prix bloquants ; budget trop faible ; prix hors limite de séance BRVM (±7,5 %) ; risque > risque par trade (quantité max proposée) ; gain/risque < 2 ; volume de la dernière séance et 20 % du volume moyen.
+- « Enregistrer le plan » met à jour la wishlist (cible, budget, stop, objectif, thèse) et crée l'alerte de prix (sans doublon). Puis « Simuler l'achat » ou « J'ai acheté » préremplis.
+- Wishlist : chaque carte montre stop/objectif et l'état de son alerte (🔔 active / 🔕 aucune) ; entrée « Plan d'achat ».
+### Règle « quel chiffre fait foi »
+- Dividende : l'avis BRVM prime (étiqueté « avis BRVM »), sinon estimation Sika Finance (« estimé »), sinon « indisponible » — jamais un chiffre sans source.
+### Tests
+- `test/buy_plan_test.dart` (5 cas de calcul) et `test/buy_plan_flow_test.dart` (parcours complet en 320 dp / 130 % : plan → wishlist + alerte). Visite émulateur : 3 captures du plan d'achat ajoutées.
+
 ## [2.5.1] — 2026-11-29
 Suite de l'audit externe de la 2.5.0.
 ### Corrigé

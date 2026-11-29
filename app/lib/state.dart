@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alerts/engine.dart';
+import 'analysis/buy_plan.dart';
 import 'data/brvm_api.dart';
 import 'data/corporate_actions.dart';
 import 'data/models.dart';
@@ -42,6 +43,19 @@ class MarketStore extends ChangeNotifier {
   }
 
   Map<String, double> get prices => {for (final q in market?.quotes ?? <Quote>[]) q.symbol: q.close};
+
+  /// Dernier dividende net + sa source : l'avis BRVM fait foi, sinon estimation.
+  (double?, FigureSource) dividendFigure(String sym, {DateTime? priceDate}) {
+    final official = dividends.where((d) => d.symbol == sym && d.netAmount != null).toList()
+      ..sort((a, b) => (b.exDate ?? DateTime(1900)).compareTo(a.exDate ?? DateTime(1900)));
+    final latest = official.firstOrNull;
+    if (latest != null) {
+      final v = officialDividendOnPriceBasis(latest, priceDate ?? market?.fetchedAt ?? DateTime.now());
+      if (v != null) return (v, FigureSource.official);
+    }
+    final est = divHistory[sym]?.last;
+    return est == null ? (null, FigureSource.unavailable) : (est, FigureSource.estimated);
+  }
 
   double? lastDividend(String sym, {DateTime? priceDate}) {
     final official = dividends.where((d) => d.symbol == sym && d.netAmount != null).toList()

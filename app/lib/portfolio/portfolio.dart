@@ -91,9 +91,20 @@ class WishItem {
   int priority; // 1 haute, 2 moyenne, 3 basse
   String note;
   final DateTime added;
-  WishItem(this.symbol, this.targetPrice, this.budget, {this.priority = 2, this.note = '', DateTime? added})
+  // plan d'achat (parcours « Préparer un achat ») — optionnels, rétro-compatibles
+  double? stop, objective;
+  WishItem(this.symbol, this.targetPrice, this.budget, {this.priority = 2, this.note = '', DateTime? added, this.stop, this.objective})
     : added = added ?? DateTime.now();
-  Map<String, dynamic> toJson() => {'s': symbol, 't': targetPrice, 'b': budget, 'p': priority, 'n': note, 'a': added.toIso8601String()};
+  Map<String, dynamic> toJson() => {
+    's': symbol,
+    't': targetPrice,
+    'b': budget,
+    'p': priority,
+    'n': note,
+    'a': added.toIso8601String(),
+    if (stop != null) 'st': stop,
+    if (objective != null) 'o': objective,
+  };
   factory WishItem.fromJson(Map<String, dynamic> j) => WishItem(
     j['s'],
     (j['t'] as num).toDouble(),
@@ -101,6 +112,8 @@ class WishItem {
     priority: j['p'] ?? 2,
     note: j['n'] ?? '',
     added: DateTime.tryParse(j['a'] ?? ''),
+    stop: (j['st'] as num?)?.toDouble(),
+    objective: (j['o'] as num?)?.toDouble(),
   );
 }
 

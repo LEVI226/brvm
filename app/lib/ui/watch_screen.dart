@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../portfolio/portfolio.dart';
 import '../state.dart';
 import 'fmt.dart';
+import 'buy_plan_screen.dart';
 import 'stock_screen.dart';
 
 /// Watchlist (titres suivis), Wishlist (titres à acheter avec prix cible),
@@ -257,6 +258,11 @@ class _Wish extends StatelessWidget {
                       final gap = px == null ? null : (px / w.targetPrice - 1) * 100;
                       final ok = gap != null && gap <= 0;
                       final qty = px == null || px == 0 ? 0 : (w.budget / (px * 1.01)).floor();
+                      final alertOn = store.alerts.any((a) => a.symbol == w.symbol && !a.above && (a.price - w.targetPrice).abs() < .5);
+                      final plan = [
+                        if (w.stop != null) 'stop ${n0(w.stop)}',
+                        if (w.objective != null) 'objectif ${n0(w.objective)}',
+                      ].join(' · ');
                       return Card(
                         color: ok ? Colors.green.withValues(alpha: .12) : null,
                         child: ListTile(
@@ -273,21 +279,27 @@ class _Wish extends StatelessWidget {
                           ),
                           subtitle: Text(
                             'Cible ${n0(w.targetPrice)} · cours ${n0(px)} · écart ${pct(gap, d: 1)}\n'
-                            'Budget ${fcfa(w.budget)} ≈ $qty titres${w.note.isNotEmpty ? '\n${w.note}' : ''}',
+                            'Budget ${fcfa(w.budget)} ≈ $qty titres${plan.isEmpty ? '' : ' · $plan'}\n'
+                            '${alertOn ? '🔔 Alerte active à ${n0(w.targetPrice)}' : '🔕 Pas d\'alerte sur cette cible'}'
+                            '${w.note.isNotEmpty ? '\n${w.note}' : ''}',
                           ),
                           isThreeLine: true,
                           trailing: PopupMenuButton<String>(
                             onSelected: (v) {
+                              if (v == 'plan') {
+                                Navigator.push(context, MaterialPageRoute(builder: (_) => BuyPlanScreen(symbol: w.symbol)));
+                              }
                               if (v == 'edit') showWishDialog(context, w.symbol, existing: w);
                               if (v == 'del') store.removeWish(w.symbol);
                               if (v == 'alert') store.addAlert(Alert(w.symbol, w.targetPrice, false));
                               if (v == 'open') Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: w.symbol)));
                             },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'open', child: Text('Ouvrir la fiche')),
-                              PopupMenuItem(value: 'edit', child: Text('Modifier')),
-                              PopupMenuItem(value: 'alert', child: Text('Créer une alerte au prix cible')),
-                              PopupMenuItem(value: 'del', child: Text('Retirer')),
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'plan', child: Text('Plan d\'achat (stop, objectif, risque)')),
+                              const PopupMenuItem(value: 'open', child: Text('Ouvrir la fiche')),
+                              const PopupMenuItem(value: 'edit', child: Text('Modifier')),
+                              if (!alertOn) const PopupMenuItem(value: 'alert', child: Text('Créer une alerte au prix cible')),
+                              const PopupMenuItem(value: 'del', child: Text('Retirer')),
                             ],
                           ),
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: w.symbol))),

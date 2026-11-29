@@ -13,6 +13,7 @@ import '../data/social.dart';
 import '../portfolio/portfolio.dart';
 import '../state.dart';
 import 'ai_screen.dart';
+import 'buy_plan_screen.dart';
 import 'fmt.dart';
 import 'widgets.dart';
 import 'portfolio_screen.dart';
@@ -144,6 +145,27 @@ class _StockScreenState extends State<StockScreen> {
                 ],
               ),
               Text('Ouverture ${n0(q.open)} · Veille ${n0(q.previous)} · Volume ${n0(q.volume)} · Valeur ${bigF(q.volume * q.close)}'),
+              const SizedBox(height: 10),
+              // Parcours principal : fiche → plan d'achat → cible + alerte
+              Builder(
+                builder: (context) {
+                  final w = PortfolioStore.instance.wishlist.where((w) => w.symbol == widget.symbol).firstOrNull;
+                  return FilledButton.icon(
+                    key: const ValueKey('prepare_buy'),
+                    icon: Icon(w == null ? Icons.shopping_cart_checkout : Icons.edit_note),
+                    label: Text(w == null ? 'Préparer un achat' : 'Mon plan : achat à ${n0(w.targetPrice)} FCFA'),
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BuyPlanScreen(symbol: widget.symbol, avgVolume20: candles.isEmpty ? null : ind.avgVolume20),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  );
+                },
+              ),
             ],
             const SizedBox(height: 10),
             // Périodes : chips défilantes (8 segments ne tiennent pas en grande police)

@@ -159,6 +159,22 @@ void main() {
       await shot('07_dialogue_alerte_prix');
       await tapText('Annuler');
     }
+    // Parcours principal : Préparer un achat (fiche → plan → cible + alerte)
+    await scroll(3000); // remonter en haut de la fiche
+    final prep = find.byKey(const ValueKey('prepare_buy'));
+    if (prep.evaluate().isNotEmpty) {
+      await T.tap(prep);
+      await pumpFor(1200);
+      await shot('08_plan_achat');
+      await tapText('−5 %');
+      await scroll();
+      await shot('08b_plan_achat_resultat');
+      await scroll();
+      await shot('08c_plan_achat_actions');
+      await back();
+    } else {
+      debugPrint('TOUR-PROBLEM [08_plan_achat] bouton « Préparer un achat » introuvable');
+    }
     await back();
     await T.enterText(find.byType(TextField).first, '');
     await pumpFor(500);
