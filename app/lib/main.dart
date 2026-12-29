@@ -14,17 +14,18 @@ import 'portfolio/portfolio.dart';
 import 'state.dart';
 import 'ui/alerts_screen.dart';
 import 'ui/market_screen.dart';
-import 'ui/news_screen.dart';
+import 'ui/explorer_screen.dart';
+import 'ui/experience.dart';
 import 'ui/portfolio_screen.dart';
 import 'ui/stock_screen.dart';
 import 'ui/theme.dart';
-import 'ui/tools_screen.dart';
 import 'ui/watch_screen.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ErrorLog.instance.install();
+  await ExperienceSettings.instance.load();
   await initializeDateFormatting('fr_FR');
   await OnDeviceAi.instance.load();
   await LlmConfig.instance.load();
@@ -91,8 +92,7 @@ const _dests = [
   _Dest(Icons.candlestick_chart_outlined, Icons.candlestick_chart, 'Marché', 'Marché BRVM'),
   _Dest(Icons.star_outline_rounded, Icons.star_rounded, 'Suivi', 'Suivi'),
   _Dest(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Portefeuille', 'Mon portefeuille'),
-  _Dest(Icons.newspaper_outlined, Icons.newspaper, 'Actus', 'Actualités & opérations'),
-  _Dest(Icons.handyman_outlined, Icons.handyman, 'Outils', 'Outils & simulateurs'),
+  _Dest(Icons.explore_outlined, Icons.explore, 'Explorer', 'Explorer'),
 ];
 
 class Home extends StatefulWidget {
@@ -137,8 +137,7 @@ class _HomeState extends State<Home> {
               : market,
           const WatchScreen(),
           const PortfolioScreen(),
-          const NewsScreen(),
-          const ToolsScreen(),
+          const ExplorerScreen(),
         ];
         final stack = IndexedStack(index: tab, children: pages);
         // Moyen (600-839) : un seul panneau, mais largeur de lecture bornée pour que
@@ -158,6 +157,7 @@ class _HomeState extends State<Home> {
             ],
           ),
           actions: [
+            const ExperienceModeButton(),
             IconButton(
               tooltip: 'Alertes & notifications',
               icon: const Icon(Icons.notifications_none),

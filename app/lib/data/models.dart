@@ -56,7 +56,53 @@ class IndexValue {
   IndexValue(this.name, this.value, this.changePct);
 }
 
+enum QuoteStatus {
+  traded('Échange constaté'),
+  noTrade('Aucun échange'),
+  suspended('Cotation suspendue'),
+  missing('Donnée indisponible');
+
+  final String label;
+  const QuoteStatus(this.label);
+}
+
 class MarketSnapshot {
+  final Map<String, QuoteStatus> excluded;
+  final String source, dissemination;
+  final DateTime? sessionDate, quotedAt;
+  static const alertValidity = Duration(minutes: 30);
+
+  QuoteStatus statusOf(String symbol) => excluded[symbol] ?? (bySymbol(symbol) == null ? QuoteStatus.missing : QuoteStatus.traded);
+
+  // Une séance est une date civile à Abidjan (UTC), pas un instant local.
+  bool _currentSession(DateTime now) {
+    final day = sessionDate;
+    final utc = now.toUtc();
+    final stamp = quotedAt?.toUtc();
+    bool today(DateTime d) => d.year == utc.year && d.month == utc.month && d.day == utc.day;
+    return (day != null || stamp != null) &&
+        (day == null || today(day)) &&
+        (stamp == null || (today(stamp) && !stamp.isAfter(now) && !stamp.isAfter(fetchedAt)));
+  }
+
+  bool actionable(Quote q, DateTime now) {
+    final stamp = quotedAt;
+    return !closed &&
+        stamp != null &&
+        _currentSession(now) &&
+        !fetchedAt.isAfter(now) &&
+        now.difference(stamp) <= alertValidity &&
+        bySymbol(q.symbol) == q;
+  }
+
+  // Une clôture de séance datée reste valorisable, sans autoriser d'alerte.
+  double? valuationPrice(String symbol) {
+    final now = DateTime.now();
+    if (!_currentSession(now) || fetchedAt.isAfter(now)) return null;
+    if (!closed && (quotedAt == null || now.difference(quotedAt!) > alertValidity)) return null;
+    return bySymbol(symbol)?.close;
+  }
+
   final String session;
   final bool closed;
   final List<Quote> quotes;
@@ -68,14 +114,31 @@ class MarketSnapshot {
 
   MarketSnapshot({
     required this.session,
+    Map<String, QuoteStatus> excluded = const {},
+    this.source = 'BRVM',
+    this.dissemination = 'Délai inconnu',
+    this.sessionDate,
+    this.quotedAt,
     required this.closed,
-    required this.quotes,
+    required List<Quote> quotes,
     required this.indices,
     this.tradedValue,
     this.equityCap,
     this.bondCap,
     required this.fetchedAt,
-  });
+  }) : excluded = Map.of(excluded),
+       quotes = [] {
+    // Contrôle aussi les anciens caches où les valeurs absentes devenaient 0.
+    final seen = <String>{};
+    for (final q in quotes) {
+      if (q.symbol.isEmpty || !seen.add(q.symbol) || !q.close.isFinite || q.close <= 0 || !q.volume.isFinite || q.volume < 0) {
+        this.excluded[q.symbol] = QuoteStatus.missing;
+      } else if (q.volume == 0) {
+        this.excluded.putIfAbsent(q.symbol, () => QuoteStatus.noTrade);
+      }
+    }
+    this.quotes.addAll(quotes.where((q) => !this.excluded.containsKey(q.symbol)));
+  }
 
   Quote? bySymbol(String s) {
     for (final q in quotes) {

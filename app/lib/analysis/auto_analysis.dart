@@ -62,7 +62,7 @@ class AutoAnalysis {
       }
     }
     // Dividende
-    final y = i.divYield ?? (dh?.yieldPct.values.whereType<double>().lastOrNull);
+    final y = i.divYield;
     if (y != null) {
       final med = marketMedianYield;
       if (y >= 7) {
@@ -74,7 +74,7 @@ class AutoAnalysis {
         watch.add('Rendement ${y.toStringAsFixed(1)} %${med != null ? ' vs médiane ${med.toStringAsFixed(1)} %' : ''}.');
       }
     } else {
-      neg.add('Pas de dividende récent identifié.');
+      watch.add('Rendement non disponible sur la base de ce cours.');
     }
     if (dh != null) {
       if (dh.paidYears >= 4) {

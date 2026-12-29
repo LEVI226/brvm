@@ -17,9 +17,11 @@ class ErrorLog extends ChangeNotifier {
 
   Future<void> install() async {
     final p = await SharedPreferences.getInstance();
+    // Les anciens messages et piles pouvaient contenir des données saisies.
+    if (p.containsKey('error_log')) await p.remove('error_log');
     entries
       ..clear()
-      ..addAll((jsonDecode(p.getString('error_log') ?? '[]') as List).map((e) => Map<String, String>.from(e)));
+      ..addAll((jsonDecode(p.getString('error_log_v2') ?? '[]') as List).map((e) => Map<String, String>.from(e)));
     try {
       final info = await PackageInfo.fromPlatform();
       version = '${info.version}+${info.buildNumber}';
@@ -27,7 +29,7 @@ class ErrorLog extends ChangeNotifier {
     final prev = FlutterError.onError;
     FlutterError.onError = (d) {
       record(d.exception, d.stack, context: d.context?.toString());
-      prev?.call(d);
+      if (!kReleaseMode) prev?.call(d);
     };
     PlatformDispatcher.instance.onError = (e, s) {
       record(e, s, context: 'async');
@@ -39,14 +41,18 @@ class ErrorLog extends ChangeNotifier {
     entries.insert(0, {
       'date': DateTime.now().toIso8601String(),
       'version': version,
-      'error': '$e',
-      'context': context ?? '',
-      'stack': (s?.toString() ?? '').split('\n').take(12).join('\n'),
+      'error': e.runtimeType.toString(),
+      'context': context == 'async' ? 'async' : 'Flutter',
+      'stack': RegExp(r'package:brvm_decision/[a-zA-Z0-9_/]+\.dart:\d+:\d+')
+          .allMatches(s?.toString() ?? '')
+          .take(12)
+          .map((m) => m[0])
+          .join('\n'),
     });
     if (entries.length > 50) entries.removeRange(50, entries.length);
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString('error_log', jsonEncode(entries));
+      await p.setString('error_log_v2', jsonEncode(entries));
     } catch (_) {}
     notifyListeners();
   }
@@ -54,7 +60,7 @@ class ErrorLog extends ChangeNotifier {
   Future<void> clear() async {
     entries.clear();
     final p = await SharedPreferences.getInstance();
-    await p.remove('error_log');
+    await p.remove('error_log_v2');
     notifyListeners();
   }
 

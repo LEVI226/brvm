@@ -18,8 +18,8 @@ void main() {
     cfg.customBaseUrl = 'http://localhost:11434/v1';
     cfg.models[Provider.custom] = 'qwen-fast-64k:latest';
     final models = await LlmClient.listModels(Provider.custom);
-    print('modèles: ${models.take(4).join(', ')}');
 
+    expect(models.isNotEmpty, isTrue);
     final api = BrvmApi.instance;
     final m = await api.fetchMarket();
     final h = await api.fetchHistory('ORAC', days: 400);
@@ -27,9 +27,7 @@ void main() {
     final ctx = buildStockContext(
         quote: m.bySymbol('ORAC'), symbol: 'ORAC', ind: ind, candles: h,
         dividends: const [], market: m, pf: PortfolioStore.computeSummary([]));
-    final r = await Committee.run(ctx, [Provider.custom],
-        onMember: (o) => print('--- ${o.persona.name} ${o.error ? 'ERREUR' : 'ok'} (${o.text.length} car.)'));
-    print('=== VERDICT ===\n${r.verdict}');
+    final r = await Committee.run(ctx, [Provider.custom]);
     expect(r.members.where((x) => !x.error).length, 4);
     expect(r.verdict.length, greaterThan(100));
   }, timeout: const Timeout(Duration(minutes: 15)));

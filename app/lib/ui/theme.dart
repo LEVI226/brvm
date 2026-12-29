@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Système de design « BRVM Décision » : vert profond + or, chiffres
-/// tabulaires, cartes arrondies, transitions douces. Clair et sombre.
+/// Interface neutre, un accent, couleurs sémantiques réservées aux données.
 class Brand {
   static const teal = Color(0xFF06574F);
   static const tealLight = Color(0xFF0F766E);
-  static const gold = Color(0xFFF5BE3C);
+  static const gold = Color(0xFFCBD5E1);
   static const up = Color(0xFF16A34A);
   static const down = Color(0xFFDC2626);
   static const flat = Color(0xFF94A3B8);
@@ -15,30 +14,24 @@ class Brand {
   static const heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF06574F), Color(0xFF0B3D38)],
+    colors: [Color(0xFF263442), Color(0xFF263442)],
   );
 
-  /// Couleur d'avatar stable par secteur.
-  static Color sector(String s) => switch (s) {
-    'Services Financiers' => const Color(0xFF2563EB),
-    'Télécommunications' => const Color(0xFF7C3AED),
-    'Consommation de Base' => const Color(0xFF16A34A),
-    'Consommation Discrétionnaire' => const Color(0xFFDB2777),
-    'Energie' => const Color(0xFFEA580C),
-    'Industriels' => const Color(0xFF0891B2),
-    'Services Publics' => const Color(0xFFCA8A04),
-    _ => const Color(0xFF64748B),
-  };
+  /// Les secteurs sont identifiés par leur libellé, pas par un arc-en-ciel.
+  static Color sector(String s) => const Color(0xFF64748B);
 
   static ThemeData theme(Brightness b) {
     final dark = b == Brightness.dark;
-    final cs = ColorScheme.fromSeed(seedColor: tealLight, brightness: b, secondary: gold, onSecondary: const Color(0xFF3B2A00));
+    final cs = ColorScheme.fromSeed(seedColor: tealLight, brightness: b).copyWith(
+      surface: dark ? const Color(0xFF171C22) : const Color(0xFFFCFCFD),
+      onSurface: dark ? const Color(0xFFE6EAF0) : const Color(0xFF1E2933),
+    );
     final base = ThemeData(colorScheme: cs, useMaterial3: true);
     final radius = BorderRadius.circular(16);
     return base.copyWith(
-      scaffoldBackgroundColor: dark ? const Color(0xFF0B1513) : const Color(0xFFF6F8F7),
+      scaffoldBackgroundColor: dark ? const Color(0xFF11161C) : const Color(0xFFF5F6F8),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? const Color(0xFF0B1513) : const Color(0xFFF6F8F7),
+        backgroundColor: dark ? const Color(0xFF11161C) : const Color(0xFFF5F6F8),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 2,
         titleTextStyle: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: cs.onSurface),
@@ -60,7 +53,7 @@ class Brand {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 5),
-        color: dark ? const Color(0xFF13211E) : Colors.white,
+        color: dark ? const Color(0xFF171C22) : Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(color: cs.outlineVariant.withValues(alpha: .5)),
@@ -69,7 +62,7 @@ class Brand {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF13211E) : Colors.white,
+        fillColor: dark ? const Color(0xFF171C22) : Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: cs.outlineVariant),
@@ -83,15 +76,15 @@ class Brand {
       chipTheme: base.chipTheme.copyWith(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
       navigationBarTheme: NavigationBarThemeData(
         height: 68,
-        backgroundColor: dark ? const Color(0xFF101C1A) : Colors.white,
-        indicatorColor: gold.withValues(alpha: dark ? .35 : .55),
+        backgroundColor: dark ? const Color(0xFF171C22) : Colors.white,
+        indicatorColor: cs.primary.withValues(alpha: dark ? .22 : .10),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => TextStyle(fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500),
         ),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: dark ? const Color(0xFF101C1A) : Colors.white,
-        indicatorColor: gold.withValues(alpha: dark ? .35 : .55),
+        backgroundColor: dark ? const Color(0xFF171C22) : Colors.white,
+        indicatorColor: cs.primary.withValues(alpha: dark ? .22 : .10),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

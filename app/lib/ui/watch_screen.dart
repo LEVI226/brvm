@@ -20,9 +20,9 @@ class WatchScreen extends StatelessWidget {
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: [
-            Tab(text: '★ Watchlist'),
-            Tab(text: '🎯 Wishlist'),
-            Tab(text: '🔔 Alertes'),
+            Tab(text: 'Favoris'),
+            Tab(text: 'Plans'),
+            Tab(text: 'Alertes'),
           ],
         ),
         Expanded(
@@ -124,7 +124,7 @@ class _Watch extends StatelessWidget {
                         [
                           q?.name ?? '',
                           if (det[s] != null)
-                            '💰 Détachement ${det[s]!.exDate == null ? 'à préciser' : dmy(det[s]!.exDate)} · ${n0(det[s]!.amount)} FCFA',
+                            'Détachement ${det[s]!.exDate == null ? 'à préciser' : dmy(det[s]!.exDate)} · ${n0(det[s]!.amount)} FCFA',
                         ].join('\n'),
                       ),
                       isThreeLine: det[s] != null,
@@ -238,8 +238,8 @@ class _Wish extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Ta liste d\'envies : les titres que tu veux acheter, avec ton prix cible et ton budget. '
-                  'L\'app te signale quand le cours entre dans ta zone d\'achat.',
+                  'Vos scénarios d’achat : titres, prix cibles et budgets. '
+                  'Un seuil atteint au dernier cours ne garantit pas une exécution.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -249,7 +249,7 @@ class _Wish extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text('${items.length} titres · budget total ${fcfa(total)} · $inZone en zone d\'achat'),
+                  child: Text('${items.length} titres · budget total ${fcfa(total)} · $inZone seuils atteints au dernier cours'),
                 ),
                 for (final w in items)
                   Builder(
@@ -264,23 +264,29 @@ class _Wish extends StatelessWidget {
                         if (w.objective != null) 'objectif ${n0(w.objective)}',
                       ].join(' · ');
                       return Card(
-                        color: ok ? Colors.green.withValues(alpha: .12) : null,
                         child: ListTile(
-                          title: Row(
+                          title: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(w.symbol, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              const SizedBox(width: 8),
-                              Text(['', '🔴', '🟠', '⚪'][w.priority]),
-                              if (ok) ...[
-                                const SizedBox(width: 8),
-                                const Chip(label: Text('Zone d\'achat ✓'), visualDensity: VisualDensity.compact),
-                              ],
+                              Text(
+                                'Priorité ${switch (w.priority) {
+                                  1 => 'haute',
+                                  2 => 'moyenne',
+                                  _ => 'basse',
+                                }}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (ok) const Text('Seuil atteint'),
                             ],
                           ),
                           subtitle: Text(
                             'Cible ${n0(w.targetPrice)} · cours ${n0(px)} · écart ${pct(gap, d: 1)}\n'
-                            'Budget ${fcfa(w.budget)} ≈ $qty titres${plan.isEmpty ? '' : ' · $plan'}\n'
-                            '${alertOn ? '🔔 Alerte active à ${n0(w.targetPrice)}' : '🔕 Pas d\'alerte sur cette cible'}'
+                            'Budget ${fcfa(w.budget)} ≈ $qty titres (frais hypothétiques 1 %)${plan.isEmpty ? '' : ' · $plan'}\n'
+                            'Exécution non vérifiable au dernier cours.\n'
+                            '${alertOn ? 'Alerte configurée à ${n0(w.targetPrice)}' : 'Pas d\'alerte sur cette cible'}'
                             '${w.note.isNotEmpty ? '\n${w.note}' : ''}',
                           ),
                           isThreeLine: true,

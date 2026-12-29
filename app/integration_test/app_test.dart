@@ -31,27 +31,66 @@ void main() {
     // Fiche titre via la recherche
     await t.enterText(find.byType(TextField).first, 'SNTS');
     await settle(t);
-    await t.tap(find.widgetWithText(ListTile, 'SNTS').first);
-    await waitFor(t, find.textContaining('Analyse automatique'), timeout: const Duration(seconds: 90));
+    Future<void> reach(Finder f) async {
+      final pos = t
+          .state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first)
+          .position;
+      pos.jumpTo(0);
+      await settle(t, 300);
+      for (int i = 0; i < 40 && f.evaluate().isEmpty; i++) {
+        pos.jumpTo((pos.pixels + 180).clamp(0.0, pos.maxScrollExtent));
+        await settle(t, 200);
+      }
+      expect(f, findsWidgets);
+      await t.ensureVisible(f.first);
+      await settle(t, 300);
+    }
+
+    final sonatel = find.textContaining('SONATEL');
+    await reach(sonatel);
+    await t.tap(sonatel.first);
+    await waitFor(t, find.byTooltip('Alerte de prix'), timeout: const Duration(seconds: 15));
     expect(find.textContaining('SONATEL'), findsWidgets);
+    final prepare = find.byKey(const ValueKey('prepare_buy'));
+    await reach(prepare);
+    await t.tap(prepare);
+    await settle(t);
+    final status = find.textContaining('Exécution non vérifiable');
+    await reach(status);
+    expect(status, findsOneWidget);
+    final simulate = find.text("Simuler l'achat");
+    await reach(simulate);
+    await t.tap(simulate);
+    await settle(t);
+    expect(find.textContaining('Hypothèse de simulation'), findsWidgets);
+    await t.tap(find.text('Annuler'));
+    await settle(t);
+    await t.binding.handlePopRoute();
+    await settle(t);
     await t.binding.handlePopRoute();
     await settle(t);
 
-    // Navigation des 5 onglets
-    for (final label in ['Suivi', 'Portefeuille', 'Actus', 'Outils']) {
-      await t.tap(find.text(label).last);
+    // Navigation principale et accès aux outils secondaires.
+    for (final label in ['Suivi', 'Portefeuille', 'Explorer']) {
+      await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.byTooltip(label)).first);
       await settle(t, 800);
     }
-    expect(find.text('Outils & simulateurs'), findsWidgets);
+    expect(find.text('Explorer'), findsWidgets);
+    await reach(find.text('Outils et simulateurs'));
+    await t.tap(find.text('Outils et simulateurs'));
+    await settle(t);
 
     // Discipline Market Wizards
-    await t.tap(find.textContaining('Discipline'));
+    await reach(find.text('Discipline · Market Wizards'));
+    await t.tap(find.text('Discipline · Market Wizards'));
     await settle(t);
+    await reach(find.textContaining('contrôle du risque'));
     expect(find.textContaining('contrôle du risque'), findsWidgets);
     await t.binding.handlePopRoute();
     await settle(t);
 
     // Portefeuille virtuel : ouverture du dialogue d'ordre et checklist
+    await reach(find.text('Portefeuille virtuel'));
     await t.tap(find.text('Portefeuille virtuel'));
     await settle(t);
     final start = find.text('Démarrer la simulation');

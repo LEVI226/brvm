@@ -20,9 +20,20 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
   final symbols = (MarketStore.instance.market?.quotes.map((q) => q.symbol).toList() ?? [])..sort();
   String sym = symbol ?? (symbols.isNotEmpty ? symbols.first : '');
   final qty = TextEditingController(text: '10');
-  final px0 = MarketStore.instance.prices[sym] ?? 0;
-  final stop = TextEditingController(text: (px0 * .93).toStringAsFixed(0));
-  final target = TextEditingController(text: (px0 * 1.15).toStringAsFixed(0));
+  double? lastPrice() {
+    final p = MarketStore.instance.market?.bySymbol(sym)?.close;
+    return p != null && p.isFinite && p > 0 ? p : null;
+  }
+
+  final stop = TextEditingController();
+  final target = TextEditingController();
+  void resetPrices() {
+    final p = lastPrice();
+    stop.text = p == null ? '' : (p * .93).toStringAsFixed(0);
+    target.text = p == null ? '' : (p * 1.15).toStringAsFixed(0);
+  }
+
+  resetPrices();
   final thesis = TextEditingController();
   bool assume = false;
   String? err;
@@ -31,11 +42,13 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
-        final px = MarketStore.instance.prices[sym] ?? 0;
-        final q = double.tryParse(qty.text.replaceAll(' ', '')) ?? 0;
-        final fees = q * px * store.feePct / 100;
+        final px = lastPrice();
+        final input = double.tryParse(qty.text.replaceAll(' ', ''));
+        final q = input != null && input.isFinite && input > 0 && (input * (px ?? 1)).isFinite ? input : 0.0;
+        final amount = px == null ? null : q * px;
+        final fees = amount == null ? null : amount * (store.feePct / 100);
         final s = store.summary();
-        final capital = s.totalValue(MarketStore.instance.prices);
+        final capital = s.totalValue(_valuationPrices());
         final quote = MarketStore.instance.market?.bySymbol(sym);
         final vol = quote?.volume ?? double.infinity;
         final liq = quote == null
@@ -49,20 +62,24 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
             : null;
         final wish = PortfolioStore.instance.wishlist.where((w) => w.symbol == sym).firstOrNull;
         final soc = cachedSocial(SocialApi.queryFor(sym, quote?.name));
-        final check = PreTradeCheck.evaluate(
-          entry: px,
-          stop: pv(stop),
-          target: pv(target),
-          amount: q * px,
-          capital: capital,
-          riskPct: JournalStore.instance.riskPct,
-          dayChangePct: quote?.changePct,
-          wishTarget: wish?.targetPrice,
-          buzz7d: soc?.buzz.$1,
-          buzzPrev7d: soc?.buzz.$2,
-          hasThesis: thesis.text.trim().length >= 10,
-        );
-        final sc = check.score >= 70
+        final check = px == null
+            ? null
+            : PreTradeCheck.evaluate(
+                entry: px,
+                stop: pv(stop),
+                target: pv(target),
+                amount: q * px,
+                capital: capital,
+                riskPct: JournalStore.instance.riskPct,
+                dayChangePct: quote?.changePct,
+                wishTarget: wish?.targetPrice,
+                buzz7d: soc?.buzz.$1,
+                buzzPrev7d: soc?.buzz.$2,
+                hasThesis: thesis.text.trim().length >= 10,
+              );
+        final sc = check == null
+            ? Colors.grey
+            : check.score >= 70
             ? Colors.green
             : check.score >= 50
             ? Colors.orange
@@ -90,9 +107,7 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                   items: [for (final s in symbols) DropdownMenuItem(value: s, child: Text(s))],
                   onChanged: (v) => set(() {
                     sym = v!;
-                    final p = MarketStore.instance.prices[sym] ?? 0;
-                    stop.text = (p * .93).toStringAsFixed(0);
-                    target.text = (p * 1.15).toStringAsFixed(0);
+                    resetPrices();
                   }),
                 ),
                 TextField(
@@ -104,7 +119,7 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                 ),
                 Wrap(
                   children: [
-                    if (buy)
+                    if (buy && px != null)
                       TextButton.icon(
                         icon: const Icon(Icons.auto_fix_high, size: 18),
                         onPressed: () => set(() {
@@ -153,20 +168,22 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                   ),
                 ],
                 const SizedBox(height: 8),
-                Text('Cours : ${n0(px)} FCFA'),
-                // Hypothèses d'exécution explicites + liquidité de la dernière séance
-                Text(
-                  'Exécution simulée au dernier cours publié${MarketStore.instance.market == null ? '' : ' (${MarketStore.instance.market!.session})'}, '
-                  'en une fois. En réel : ordre à cours limité, exécution possible partielle ou nulle.',
-                  style: Theme.of(c).textTheme.bodySmall,
-                ),
-                if (liq != null) Text(liq, style: TextStyle(color: q > vol ? Colors.red : Colors.orange, fontSize: 12)),
-                Text('Montant : ${fcfa(q * px)}'),
-                Text('Frais simulés (${store.feePct.toStringAsFixed(2)} %) : ${fcfa(fees)}'),
-                Text('Total : ${fcfa(buy ? q * px + fees : q * px - fees)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Hypothèse de simulation', style: TextStyle(fontWeight: FontWeight.bold)),
+                if (px == null)
+                  const Text('Cours indisponible : simulation impossible.')
+                else ...[
+                  Text('Dernier cours publié : ${fcfa(px)} · ${MarketStore.instance.market!.session}'),
+                  const Text('Exécution supposée en une fois, sans garantie de prix ni d’exécution. Aucun ordre réel ne sera transmis.'),
+                  if (liq != null) Text(liq, style: TextStyle(color: q > vol ? Colors.red : Colors.orange, fontSize: 12)),
+                  if (fees != null && fees.isFinite && (amount! + fees).isFinite) ...[
+                    Text('Montant : ${fcfa(amount)}'),
+                    Text('Frais simulés (${store.feePct.toStringAsFixed(2)} %) : ${fcfa(fees)}'),
+                    Text('Total : ${fcfa(buy ? amount + fees : amount - fees)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ],
+                ],
                 Text('Liquidités virtuelles : ${fcfa(s.cash)}'),
                 if (!buy) Text('Détenus : ${n0(s.positions[sym]?.qty ?? 0)}'),
-                if (buy) ...[
+                if (buy && check != null) ...[
                   const Divider(),
                   Row(
                     children: [
@@ -180,8 +197,20 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                       ),
                     ],
                   ),
-                  for (final o in check.ok) Text('✅ $o', style: const TextStyle(fontSize: 12)),
-                  for (final o in check.ko) Text('⚠️ $o', style: const TextStyle(fontSize: 12)),
+                  for (final o in check.ok)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: const Icon(Icons.check_circle_outline),
+                      title: Text(o, style: const TextStyle(fontSize: 12)),
+                    ),
+                  for (final o in check.ko)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: const Icon(Icons.info_outline),
+                      title: Text(o, style: const TextStyle(fontSize: 12)),
+                    ),
                   if (check.score < 50)
                     CheckboxListTile(
                       dense: true,
@@ -198,7 +227,15 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
             FilledButton(
-              onPressed: px <= 0 || q <= 0 || q > vol || (buy && check.score < 50 && !assume)
+              onPressed:
+                  px == null ||
+                      check == null ||
+                      fees == null ||
+                      !fees.isFinite ||
+                      !(amount! + fees).isFinite ||
+                      q <= 0 ||
+                      q > vol ||
+                      (buy && check.score < 50 && !assume)
                   ? null
                   : () async {
                       final e = await store.simulateOrder(sym, q, px, buy: buy);
@@ -224,7 +261,7 @@ Future<void> showOrderDialog(BuildContext context, {String? symbol, bool buy = t
                       }
                       if (c.mounted) Navigator.pop(c);
                     },
-              child: Text(buy ? 'Acheter' : 'Vendre'),
+              child: Text(buy ? 'Achat virtuel' : 'Vente virtuelle'),
             ),
           ],
         );
@@ -420,9 +457,63 @@ Future<void> showTxDialog(BuildContext context, {String? symbol, double? price, 
   );
 }
 
+Map<String, double> _valuationPrices() {
+  final snapshot = MarketStore.instance.market;
+  if (snapshot == null) return {};
+  return {
+    for (final quote in snapshot.quotes)
+      if (snapshot.valuationPrice(quote.symbol) case final price? when price.isFinite && price > 0) quote.symbol: price,
+  };
+}
+
 class PortfolioScreen extends StatelessWidget {
   final PortfolioStore? storeOverride;
   const PortfolioScreen({super.key, this.storeOverride});
+
+  Future<void> _import(BuildContext context, PortfolioStore store) async {
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+      if (!context.mounted) return;
+      final preview = store.previewImport(text);
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          scrollable: true,
+          title: const Text('Aperçu de l’import'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              Text(
+                preview.valid
+                    ? 'Remplacer toutes les opérations, les favoris, les alertes et les envies du portefeuille « ${store.label} » ?'
+                    : 'Import bloqué. Le portefeuille « ${store.label} » reste inchangé.',
+              ),
+              for (final e in preview.counts.entries) Text('${e.key} : ${e.value}'),
+              Text('Doublons : ${preview.duplicates.length}'),
+              for (final issue in preview.duplicates.take(5)) Text('• $issue'),
+              Text('Anomalies : ${preview.anomalies.length}'),
+              for (final issue in preview.anomalies.take(5)) Text('• $issue'),
+              for (final t in preview.transactions.take(5)) Text('${dmy(t.date)} · ${txLabels[t.type]} ${t.symbol} · ${fcfa(t.gross)}'),
+              if (preview.transactions.length > 5) Text('… et ${preview.transactions.length - 5} autre(s) opération(s).'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            if (preview.valid) FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remplacer')),
+          ],
+        ),
+      );
+      if (replace != true || !context.mounted) return;
+      await store.importJson(text);
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Import réussi')));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Import impossible. Vérifie la sauvegarde.')));
+      }
+    }
+  }
 
   Future<void> _resetDialog(BuildContext context, PortfolioStore store) async {
     final cap = TextEditingController(text: '1000000');
@@ -487,13 +578,15 @@ class PortfolioScreen extends StatelessWidget {
       builder: (context, _) {
         final store = storeOverride ?? PortfolioStore.instance;
         final virt = store.isVirtual;
-        final prices = MarketStore.instance.prices;
+        final prices = _valuationPrices();
         final s = store.summary();
         final mv = s.marketValue(prices);
-        final gain = s.totalGain(prices);
-        final roi = s.netDeposits > 0 ? gain / s.netDeposits * 100 : null;
         final open = s.positions.values.where((p) => p.qty > 0).toList()
-          ..sort((a, b) => (b.qty * (prices[b.symbol] ?? b.pru)).compareTo(a.qty * (prices[a.symbol] ?? a.pru)));
+          ..sort((a, b) => (b.qty * (prices[b.symbol] ?? 0)).compareTo(a.qty * (prices[a.symbol] ?? 0)));
+        final covered = s.covered(prices).length;
+        final partial = covered < open.length;
+        final gain = partial ? null : s.totalGain(prices);
+        final roi = gain != null && s.netDeposits > 0 ? gain / s.netDeposits * 100 : null;
 
         return Scaffold(
           floatingActionButton: virt
@@ -545,13 +638,19 @@ class PortfolioScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Valeur totale (titres + liquidités)'),
+                      Text(partial ? 'Valorisation partielle' : 'Valeur totale (titres + liquidités)'),
+                      if (open.isNotEmpty)
+                        Text(
+                          'Couverture : $covered/${open.length} positions (${(100 * covered / open.length).toStringAsFixed(1).replaceAll('.', ',')} %)',
+                        ),
+                      if (partial) const Text('Liquidités et titres avec cours fiable uniquement. Performance globale indisponible.'),
                       Text(fcfa(s.totalValue(prices)), style: Theme.of(context).textTheme.headlineSmall),
                       const SizedBox(height: 6),
-                      Text(
-                        'Gain réel ${fcfa(gain, sign: true)}  (${pct(roi)})',
-                        style: TextStyle(color: changeColor(gain), fontWeight: FontWeight.w600),
-                      ),
+                      if (gain != null)
+                        Text(
+                          '${virt ? 'Gain simulé' : 'Gain réel'} ${fcfa(gain, sign: true)}  (${pct(roi)})',
+                          style: TextStyle(color: changeColor(gain), fontWeight: FontWeight.w600),
+                        ),
                       const Divider(),
                       // Grille 2 colonnes alignées (le Wrap donnait des colonnes en escalier)
                       LayoutBuilder(
@@ -576,9 +675,9 @@ class PortfolioScreen extends StatelessWidget {
                             runSpacing: 10,
                             children: [
                               kv('Apports nets', fcfa(s.netDeposits)),
-                              kv('Titres', fcfa(mv)),
+                              kv(partial ? 'Titres couverts' : 'Titres', fcfa(partial && covered == 0 ? null : mv)),
                               kv('Liquidités', fcfa(s.cash)),
-                              kv('+/- latentes', fcfa(s.unrealized(prices), sign: true)),
+                              kv('+/- latentes', fcfa(partial ? null : s.unrealized(prices), sign: true)),
                               kv('+/- réalisées', fcfa(s.realized, sign: true)),
                               kv('Dividendes', fcfa(s.dividends)),
                               kv('Frais payés', fcfa(s.fees)),
@@ -599,13 +698,13 @@ class PortfolioScreen extends StatelessWidget {
                       onPressed: open.isEmpty || LlmConfig.instance.ready.isEmpty
                           ? null
                           : () {
-                              final ctx =
-                                  '${portfolioContext(s, prices)}\n${MarketStore.instance.market != null ? marketContext(MarketStore.instance.market!) : ''}';
+                              final ctx = MarketStore.instance.market != null ? marketContext(MarketStore.instance.market!) : '';
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => CommitteeScreen(
-                                    title: 'Portefeuille',
+                                    title: store == PortfolioStore.virtual ? 'Portefeuille virtuel' : 'Portefeuille réel',
+                                    store: store,
                                     context: ctx,
                                     question:
                                         'Évalue ce portefeuille : diversification, risques, positions à renforcer/alléger, '
@@ -625,26 +724,7 @@ class PortfolioScreen extends StatelessWidget {
                               .showSnackBar(const SnackBar(content: Text('Sauvegarde JSON copiée dans le presse-papiers')));
                         }
                       } else {
-                        final d = await Clipboard.getData('text/plain');
-                        try {
-                          await store.importJson(d?.text ?? '');
-                          final n = store.summary().issues.length;
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  n == 0
-                                      ? 'Import réussi'
-                                      : 'Import réussi, mais $n incohérence${n > 1 ? 's' : ''} à corriger (voir en haut du portefeuille)',
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import impossible : $e')));
-                          }
-                        }
+                        await _import(context, store);
                       }
                     },
                     itemBuilder: (_) => const [
@@ -669,24 +749,25 @@ class PortfolioScreen extends StatelessWidget {
               for (final p in open)
                 Builder(
                   builder: (context) {
-                    final px = prices[p.symbol] ?? p.pru;
-                    final pl = (px - p.pru) * p.qty;
-                    final w = mv > 0 ? p.qty * px / mv * 100 : 0;
+                    final px = prices[p.symbol];
+                    final pl = px == null ? null : (px - p.pru) * p.qty;
                     return ListTile(
                       title: Text('${p.symbol} · ${n0(p.qty)} titres'),
-                      subtitle: Text(
-                        'PRU ${n0(p.pru)} · cours ${n0(px)} · poids ${w.toStringAsFixed(1)} %'
-                        '${p.dividends > 0 ? ' · div. ${n0(p.dividends)}' : ''}',
-                      ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(fcfa(p.qty * px)),
-                          Text(
-                            '${fcfa(pl, sign: true)} (${pct(p.pru > 0 ? (px / p.pru - 1) * 100 : null)})',
-                            style: TextStyle(color: changeColor(pl), fontSize: 12),
-                          ),
+                          Text('PRU ${n0(p.pru)}${p.dividends > 0 ? ' · div. ${n0(p.dividends)}' : ''}'),
+                          if (px == null)
+                            const Text('Cours indisponible · non valorisé')
+                          else ...[
+                            Text(
+                              'Cours ${n0(px)} · ${fcfa(p.qty * px)}${!partial && mv > 0 ? ' · poids ${(p.qty * px / mv * 100).toStringAsFixed(1)} %' : ''}',
+                            ),
+                            Text(
+                              '${fcfa(pl, sign: true)} (${pct(p.pru > 0 ? (px / p.pru - 1) * 100 : null)})',
+                              style: TextStyle(color: changeColor(pl)),
+                            ),
+                          ],
                         ],
                       ),
                       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StockScreen(symbol: p.symbol))),

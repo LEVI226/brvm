@@ -99,6 +99,11 @@ class BrvmApi {
       'last_market',
       jsonEncode({
         'session': snap.session,
+        'source': snap.source,
+        'dissemination': snap.dissemination,
+        'sessionDate': snap.sessionDate?.toIso8601String(),
+        'quotedAt': snap.quotedAt?.toUtc().toIso8601String(),
+        'excluded': snap.excluded.map((key, value) => MapEntry(key, value.name)),
         'closed': snap.closed,
         'quotes': snap.quotes.map((q) => q.toJson()).toList(),
         'indices': snap.indices.map((i) => [i.name, i.value, i.changePct]).toList(),
@@ -118,7 +123,15 @@ class BrvmApi {
     if (s == null) return null;
     final j = jsonDecode(s);
     return MarketSnapshot(
-      session: j['session'] ?? '',
+      session: j['sessionDate'] == null ? 'Séance non datée' : (j['session'] ?? ''),
+      source: j['source'] ?? 'BRVM',
+      dissemination: j['dissemination'] ?? 'Délai inconnu',
+      sessionDate: DateTime.tryParse(j['sessionDate'] ?? ''),
+      quotedAt: DateTime.tryParse(j['quotedAt'] ?? ''),
+      excluded: {
+        for (final e in (j['excluded'] as Map? ?? {}).entries)
+          e.key as String: QuoteStatus.values.asNameMap()[e.value] ?? QuoteStatus.missing,
+      },
       closed: j['closed'] ?? true,
       quotes: (j['quotes'] as List).map((e) => Quote.fromJson(e)).toList(),
       indices: (j['indices'] as List).map((e) => IndexValue(e[0], (e[1] as num).toDouble(), (e[2] as num?)?.toDouble())).toList(),
@@ -418,36 +431,56 @@ class BrvmApi {
   static String txt(String s) => _unesc.convert(s.replaceAll(RegExp(r'<[^>]+>'), '')).replaceAll('\u00a0', ' ').trim();
   static double? numOf(String s) {
     final t = txt(s).replaceAll('FCFA', '').replaceAll('%', '').replaceAll(RegExp(r'[\s\u202f]'), '').replaceAll(',', '.');
-    return double.tryParse(t);
+    final value = double.tryParse(t);
+    return value != null && value.isFinite ? value : null;
   }
 
-  static List<Quote> parseQuotes(String h) {
+  static double? _price(String raw) {
+    final value = txt(raw);
+    if (!RegExp(r'^(?:\d+|\d{1,3}(?:[ \u202f]\d{3})+)(?:[.,]\d+)?(?:\s*FCFA)?$').hasMatch(value)) return null;
+    return numOf(value);
+  }
+
+  static List<Quote> parseQuotes(String h, {Map<String, QuoteStatus>? excluded}) {
     final i = h.lastIndexOf('<table class="table table-hover');
     if (i < 0) return [];
     final end = h.indexOf('</table>', i);
     final body = h.substring(i, end < 0 ? h.length : end);
     final out = <Quote>[];
-    for (final row in RegExp(r'<tr>(.*?)</tr>', dotAll: true).allMatches(body)) {
+    for (final row in RegExp(r'<tr\b[^>]*>(.*?)</tr>', dotAll: true).allMatches(body)) {
       final c = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true).allMatches(row.group(1)!).map((m) => m.group(1)!).toList();
-      if (c.length >= 7) {
-        out.add(
-          Quote(
-            symbol: txt(c[0]),
-            name: txt(c[1]),
-            volume: numOf(c[2]) ?? 0,
-            previous: numOf(c[3]) ?? 0,
-            open: numOf(c[4]) ?? 0,
-            close: numOf(c[5]) ?? 0,
-            changePct: numOf(c[6]) ?? 0,
-          ),
-        );
+      if (c.isEmpty) continue;
+      final symbol = txt(c.first);
+      if (!RegExp(r'^[A-Z][A-Z0-9]+$').hasMatch(symbol)) continue;
+      final fields = c.skip(2).map(txt).join(' ').toLowerCase();
+      final volume = c.length > 2 ? _price(c[2]) : null;
+      final close = c.length > 5 ? _price(c[5]) : null;
+      final previous = c.length > 3 ? _price(c[3]) : null;
+      final open = c.length > 4 ? _price(c[4]) : null;
+      final change = c.length > 6 ? numOf(c[6]) : null;
+      if (RegExp(r'\bsusp(?:end|ens|\b)').hasMatch(fields)) {
+        excluded?[symbol] = QuoteStatus.suspended;
+      } else if (volume == 0 || RegExp(r'(?:sans|aucun) [ée]change|non cot[ée]').hasMatch(fields)) {
+        excluded?[symbol] = QuoteStatus.noTrade;
+      } else if (volume == null ||
+          close == null ||
+          close <= 0 ||
+          previous == null ||
+          previous <= 0 ||
+          open == null ||
+          open <= 0 ||
+          change == null) {
+        excluded?[symbol] = QuoteStatus.missing;
+      } else {
+        out.add(Quote(symbol: symbol, name: txt(c[1]), volume: volume, previous: previous, open: open, close: close, changePct: change));
       }
     }
     return out;
   }
 
   static MarketSnapshot parseMarket(String h) {
-    final quotes = parseQuotes(h);
+    final excluded = <String, QuoteStatus>{};
+    final quotes = parseQuotes(h, excluded: excluded);
     final i = h.indexOf('class="activity table');
     final indices = <IndexValue>[];
     double? tv, ec, bc;
@@ -459,7 +492,7 @@ class BrvmApi {
         final label = txt(c[0]);
         final v = numOf(c[1]);
         if (label.startsWith('BRVM')) {
-          indices.add(IndexValue(label, v ?? 0, c.length > 2 ? numOf(c[2]) : null));
+          if (v != null && v > 0) indices.add(IndexValue(label, v, c.length > 2 ? numOf(c[2]) : null));
         } else if (label.contains('transactions')) {
           tv = v;
         } else if (label.contains('Actions')) {
@@ -469,10 +502,13 @@ class BrvmApi {
         }
       }
     }
-    final m = RegExp(r'class="header-seance">([^<]+)<').firstMatch(h);
+    // Le bandeau et « dernière mise à jour » datent la page, pas les échanges.
     return MarketSnapshot(
-      session: m != null ? txt(m.group(1)!) : '',
-      closed: h.contains('seance-fermee'),
+      source: 'brvm.org',
+      dissemination: 'Page publique · délai inconnu',
+      session: 'Séance non datée',
+      closed: h.contains('seance-fermee') || !h.contains('seance-ouverte'),
+      excluded: excluded,
       quotes: quotes,
       indices: indices,
       tradedValue: tv,

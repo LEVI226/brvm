@@ -1,4 +1,4 @@
-// Ressources en ligne sur la BRVM, liens vérifiés (réponse HTTP 200) le 28/11/2026.
+// Ressources en ligne sur la BRVM. Les ajouts officiels ont été consultés le 10/12/2026.
 class Resource {
   final String title, url, desc;
   const Resource(this.title, this.url, this.desc);
@@ -33,6 +33,57 @@ const resourceGroups = [
     Resource('DC/BR', 'https://www.dcbr.org', 'Dépositaire central : règlement-livraison et paiement des dividendes'),
     Resource('BCEAO', 'https://www.bceao.int', 'Banque centrale : taux directeurs, inflation, statistiques'),
     Resource('UMOA-Titres', 'https://www.umoatitres.org', 'Calendrier des émissions de titres publics (bons, obligations)'),
+  ]),
+  ResourceGroup('Rapports et dividendes', [
+    Resource(
+      'Rapports financiers des sociétés cotées',
+      'https://brvm.org/fr/rapports-societes-cotees',
+      'Retrouver les états et rapports publiés par émetteur.',
+    ),
+    Resource(
+      'Calendrier officiel des dividendes',
+      'https://www.brvm.org/fr/esv/paiement-de-dividendes',
+      'Vérifier le montant net, le détachement, le paiement et l’avis officiel.',
+    ),
+  ]),
+  ResourceGroup('Marché et frais', [
+    Resource(
+      'Horaires de cotation',
+      'https://www.brvm.org/fr/horaires-de-cotation',
+      'Distinguer fixing, cotation en continu et horaires exceptionnels.',
+    ),
+    Resource(
+      'Frais applicables en bourse',
+      'https://brvm.org/fr/node/312',
+      'Identifier les commissions, le courtage et les taxes.',
+    ),
+    Resource(
+      'Annuaire des SGI au Burkina Faso',
+      'https://brvm.org/fr/pays-sgi/burkina-faso',
+      'Trouver les contacts locaux pour demander le barème à jour.',
+    ),
+    Resource(
+      'Données de fin de journée',
+      'https://www.brvm.org/fr/donnees-de-fin-de-journee',
+      'Consulter l’offre officielle de données de séance.',
+    ),
+    Resource(
+      'Flux différé de la BRVM',
+      'https://www.brvm.org/fr/flux-differe',
+      'Consulter l’offre de données différées de 15 minutes.',
+    ),
+    Resource(
+      'Flux temps réel de la BRVM',
+      'https://www.brvm.org/fr/flux-en-temps-reel',
+      'Consulter l’offre officielle ; accès distinct du site public.',
+    ),
+  ]),
+  ResourceGroup('Protection des investisseurs', [
+    Resource(
+      'Communiqués de l’AMF-UMOA',
+      'https://www.amf-umoa.org/publication/communique',
+      'Lire les avis et mises en garde du régulateur.',
+    ),
   ]),
   ResourceGroup('Données et analyses', [
     Resource('Sika Finance', 'https://www.sikafinance.com', 'Cours, historiques, dividendes, actualités'),

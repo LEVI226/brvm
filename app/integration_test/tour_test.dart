@@ -104,6 +104,18 @@ Future<void> scroll([double dy = -700]) async {
 
 /// Onglet du bas : par infobulle (le libellé est masqué sur écran étroit).
 Future<void> tab(String label) async {
+  if (label == 'Actus') {
+    await tab('Explorer');
+    await tapText('Actualités et calendrier');
+    return;
+  }
+  if (label == 'Outils') {
+    if (find.byType(NavigationBar).evaluate().isEmpty) await back();
+    await tab('Explorer');
+    await tapText('Outils et simulateurs');
+    return;
+  }
+  if (label == 'Wishlist') label = 'Plans';
   final nav = find.descendant(of: find.byType(NavigationBar), matching: find.byTooltip(label));
   if (nav.evaluate().isNotEmpty) {
     await T.tap(nav.first, warnIfMissed: false);
@@ -149,8 +161,9 @@ void main() {
     await T.enterText(find.byType(TextField).first, 'SNTS');
     await pumpFor(800);
     await tapText('SONATEL', contains: true);
-    await waitFor(find.textContaining('Analyse automatique'), seconds: 90);
+    expect(await waitFor(find.byTooltip('Alerte de prix')), isTrue);
     await shot('04_fiche_haut');
+    await tapText('Analyse, dividendes et outils');
     await scroll();
     await shot('05_fiche_milieu');
     await scroll();
@@ -171,12 +184,18 @@ void main() {
       await scroll();
       await shot('08b_plan_achat_resultat');
       await scroll();
+      expect(await tapText("Simuler l'achat"), isTrue);
+      expect(find.textContaining('Hypothèse de simulation'), findsWidgets);
+      await shot('08d_simulation');
+      await tapText('Annuler');
       await shot('08c_plan_achat_actions');
       await back();
     } else {
       debugPrint('TOUR-PROBLEM [08_plan_achat] bouton « Préparer un achat » introuvable');
     }
-    await tapTooltip('Ajouter aux favoris'); // pour remplir Actus › Mes titres
+    if (!PortfolioStore.instance.watchlist.contains('SNTS')) {
+      await tapTooltip('Ajouter aux favoris');
+    }
     await pumpFor(500);
     if (!PortfolioStore.instance.watchlist.contains('SNTS')) debugPrint('TOUR-PROBLEM [favori] SNTS non ajouté aux favoris');
     await back();
@@ -229,7 +248,7 @@ void main() {
     await tab('Actus');
     await pumpFor(2500);
     await shot('29_actus_mes_titres'); // onglet par défaut : échéances de mes titres
-    await tapText('📰 Actus');
+    await tapText('Actus');
     await waitFor(find.textContaining('éléments'), seconds: 60);
     await shot('30_actus');
     for (final (i, label) in ['OPV', 'Détachements', 'Annonces', 'BOC', 'Social'].indexed) {
@@ -302,7 +321,15 @@ void main() {
       await shot('49b_youtube_chaines');
     });
     await scroll();
-    await tool('Ressources en ligne', '50_ressources', () async {});
+    await tool('Ressources en ligne', '50_ressources', () async {
+      for (final group in ['Rapports et dividendes', 'Marché et frais', 'Protection des investisseurs']) {
+        final title = find.text(group);
+        await reveal(title);
+        expect(title, findsOneWidget);
+        await T.ensureVisible(title);
+        await shot('50_${group.split(' ').first}');
+      }
+    });
     await scroll();
     await tool('Assistant IA', '51_assistant_ia', () async {});
     await scroll();

@@ -21,8 +21,9 @@ class BuyPlanScreen extends StatefulWidget {
 
 class _BuyPlanScreenState extends State<BuyPlanScreen> {
   final st = MarketStore.instance;
-  late final Quote? q = st.market?.bySymbol(widget.symbol);
-  late final double last = q?.close ?? st.prices[widget.symbol] ?? 0;
+  late final snapshot = st.market;
+  late final Quote? q = snapshot?.bySymbol(widget.symbol);
+  late final double last = q?.close ?? 0;
   late final WishItem? existing = PortfolioStore.instance.wishlist.where((w) => w.symbol == widget.symbol).firstOrNull;
 
   late final entry = TextEditingController(text: _n(existing?.targetPrice ?? last * .97));
@@ -44,10 +45,20 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
     super.dispose();
   }
 
-  BuyPlan get plan {
+  double? get _riskCapital {
     final pf = PortfolioStore.instance.summary();
-    final capital = pf.totalValue(st.prices);
-    final (div, src) = st.dividendFigure(widget.symbol);
+    if (pf.issues.isNotEmpty) return null;
+    var capital = pf.cash;
+    for (final position in pf.positions.values.where((p) => p.qty > 0)) {
+      final price = st.market?.valuationPrice(position.symbol);
+      if (price == null || !price.isFinite || price <= 0) return null;
+      capital += position.qty * price;
+    }
+    return capital.isFinite && capital > 0 ? capital : null;
+  }
+
+  BuyPlan _plan(double? capital) {
+    final div = _dividend;
     return BuyPlan.compute(
       lastPrice: last,
       entry: _v(entry) ?? 0,
@@ -55,14 +66,17 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
       feePct: fee,
       stop: _v(stop),
       target: _v(target),
-      capital: capital > 0 ? capital : (_v(budget) ?? 0),
+      capital: capital ?? 0, // Zéro désactive le calcul relatif, jamais de budget de substitution.
       riskPct: JournalStore.instance.riskPct,
-      dividend: div,
-      dividendSource: src,
+      dividend: div.comparable,
+      dividendSource: div.source,
       lastSessionVolume: q?.volume,
       avgVolume20: widget.avgVolume20,
     );
   }
+
+  ({double? amount, double? comparable, FigureSource source}) get _dividend =>
+      st.dividendFigure(widget.symbol, priceDate: MarketStore.quoteDate(snapshot, widget.symbol));
 
   Future<void> _save(BuyPlan p) async {
     final store = PortfolioStore.instance;
@@ -79,7 +93,7 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
       ),
     );
     var msg = 'Plan enregistré dans ta wishlist';
-    if (alert && !p.fillableNow) {
+    if (alert && !p.thresholdReached) {
       final dup = store.alerts.any((a) => a.symbol == widget.symbol && !a.above && (a.price - p.entry).abs() < .5);
       if (!dup) await store.addAlert(Alert(widget.symbol, p.entry, false));
       msg += ' + alerte à ${n0(p.entry)} FCFA';
@@ -91,7 +105,8 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = plan;
+    final capital = _riskCapital;
+    final p = _plan(capital);
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final num = [FilteringTextInputFormatter.allow(RegExp(r'[0-9 ,.]'))];
@@ -141,7 +156,8 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Text('Dernier cours : ${n0(last)} FCFA${st.market == null ? '' : ' (${st.market!.session})'}', style: t.bodyMedium),
+          Text(last > 0 ? 'Dernier cours : ${n0(last)} FCFA' : 'Dernier cours indisponible', style: t.bodyMedium),
+          Text('Séance : ${dmy(snapshot?.sessionDate)} · Téléchargé le ${dmy(snapshot?.fetchedAt)}', style: t.bodySmall),
           const SizedBox(height: 12),
           Text('1. Ton prix et ton budget', style: t.titleMedium),
           const SizedBox(height: 8),
@@ -152,11 +168,12 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
           Wrap(
             spacing: 8,
             children: [
-              for (final d in [0.0, 3, 5, 7])
-                ActionChip(
-                  label: Text(d == 0 ? 'Au cours' : '−${d.toStringAsFixed(0)} %'),
-                  onPressed: () => setState(() => entry.text = _n(last * (1 - d / 100))),
-                ),
+              if (last > 0)
+                for (final d in [0.0, 3, 5, 7])
+                  ActionChip(
+                    label: Text(d == 0 ? 'Au cours' : '−${d.toStringAsFixed(0)} %'),
+                    onPressed: () => setState(() => entry.text = _n(last * (1 - d / 100))),
+                  ),
             ],
           ),
           const SizedBox(height: 16),
@@ -182,6 +199,10 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text('${p.thresholdLabel} · dernier cours publié', style: t.titleSmall),
+                  Text(p.executionLabel),
+                  const Text('Un stop ne garantit ni la vente ni le prix de sortie.'),
+                  const Divider(),
                   kv('Quantité', '${p.qty} titres'),
                   kv('Montant', fcfa(p.gross)),
                   kv('Frais estimés (${fee.toStringAsFixed(2)} %)', fcfa(p.fees)),
@@ -190,18 +211,24 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
                   kv('Écart avec le cours', pct(p.vsLastPct, d: 1), color: changeColor(p.vsLastPct)),
                   if (p.riskAmount != null)
                     kv(
-                      'Perte si stop touché',
+                      'Perte estimée au stop',
                       fcfa(-p.riskAmount!),
                       color: Colors.red,
                       tag: p.riskPctCapital == null ? null : '${p.riskPctCapital!.toStringAsFixed(1)} % du capital',
                     ),
+                  if (p.riskAmount != null)
+                    Text(capital == null
+                        ? 'Pourcentage indisponible : capital réel nul, incomplet ou non vérifiable. Le risque est exprimé en FCFA.'
+                        : 'Base : capital du portefeuille réel, ${fcfa(capital)} (liquidités et positions valorisées).'),
                   if (p.target != null && p.qty > 0)
-                    kv('Gain si objectif atteint', fcfa(p.qty * (p.target! - p.entry) - 2 * p.fees, sign: true), color: Colors.green),
+                    kv('Gain estimé à l’objectif', fcfa(p.qty * (p.target! - p.entry) - 2 * p.fees, sign: true), color: Colors.green),
                   if (p.rewardRisk != null)
                     kv('Gain / risque', p.rewardRisk!.toStringAsFixed(1), color: p.rewardRisk! >= 2 ? Colors.green : Colors.orange),
+                  if (_dividend.source == FigureSource.official)
+                    kv('Dividende net publié par action', fcfa(_dividend.amount), tag: figureLabels[FigureSource.official]),
                   kv(
                     'Rendement du dividende à ce prix',
-                    p.yieldAtEntry == null ? '—' : '${p.yieldAtEntry!.toStringAsFixed(1)} %',
+                    p.yieldAtEntry == null ? (_dividend.amount != null && _dividend.comparable == null ? 'Non comparable' : '—') : '${p.yieldAtEntry!.toStringAsFixed(1)} %',
                     tag: figureLabels[p.dividendSource],
                   ),
                 ],
@@ -210,14 +237,14 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
           ),
           for (final e in p.errors) _Note(e, Icons.block, cs.error),
           for (final w in p.warnings) _Note(w, Icons.warning_amber_rounded, Colors.orange.shade800),
-          if (p.ok && p.warnings.isEmpty) _Note('Plan cohérent : risque maîtrisé, gain/risque ≥ 2.', Icons.check_circle, Colors.green),
+          if (p.ok && p.warnings.isEmpty) _Note('Ratio gain/risque théorique ≥ 2.', Icons.check_circle, Colors.green),
           const SizedBox(height: 8),
           Text(
             'Frais : estimation (courtage SGI + taxes), ajuste-les dans le portefeuille virtuel. Dividende : l\'avis BRVM fait foi ; '
             '« estimé » = calcul Sika Finance, à confirmer.',
             style: t.bodySmall,
           ),
-          if (!p.fillableNow)
+          if (!p.thresholdReached)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: alert,
@@ -231,12 +258,13 @@ class _BuyPlanScreenState extends State<BuyPlanScreen> {
             label: Text(existing == null ? 'Enregistrer le plan' : 'Mettre à jour le plan'),
           ),
           const SizedBox(height: 8),
+          const Text('Simulation : hypothèse d’achat au dernier cours publié, pas au prix limite. Aucun ordre transmis.'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               OutlinedButton.icon(
-                onPressed: p.ok ? () => showOrderDialog(context, symbol: widget.symbol) : null,
+                onPressed: p.ok && last > 0 ? () => showOrderDialog(context, symbol: widget.symbol) : null,
                 icon: const Icon(Icons.science_outlined),
                 label: const Text('Simuler l\'achat'),
               ),

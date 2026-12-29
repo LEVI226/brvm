@@ -56,17 +56,20 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
   Future<void> _reloadHistory() async {
     final p = await SharedPreferences.getInstance();
     await p.reload();
+    final records = await AlertEngine.history(p);
     if (!mounted) return;
     setState(() {
-      history = ((jsonDecode(p.getString('alert_history') ?? '[]')) as List).map((e) => SentRecord.fromJson(e)).toList();
+      history = records;
       lastRun = p.getString('alert_last_run');
     });
   }
 
   Future<void> _load() async {
-    final c = await AlertConfig.load();
     final p = await SharedPreferences.getInstance();
     await p.reload();
+    final c = await AlertConfig.load();
+    final records = await AlertEngine.history(p);
+    if (!mounted) return;
     tgToken.text = c.tgToken;
     tgChat.text = c.tgChat;
     waPhone.text = c.waPhone;
@@ -75,7 +78,7 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
     _appliedMinutes ??= c.backgroundMinutes;
     setState(() {
       cfg = c;
-      history = ((jsonDecode(p.getString('alert_history') ?? '[]')) as List).map((e) => SentRecord.fromJson(e)).toList();
+      history = records;
       lastRun = p.getString('alert_last_run');
       lastErrors = ((jsonDecode(p.getString('alert_last_errors') ?? '[]')) as List).cast<String>();
     });
@@ -111,7 +114,7 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
     await _save();
     try {
       await f();
-      _snack('$name : message de test envoyé ✓');
+      _snack('$name : message de test accepté ✓');
     } catch (e) {
       _snack('$e'.replaceFirst('Exception: ', ''), error: true);
     }
@@ -122,15 +125,23 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
   Future<void> _checkNow() async {
     await _save();
     setState(() => checking = true);
-    final r = await AlertEngine.run(market: MarketStore.instance.market);
-    await _load();
-    setState(() => checking = false);
+    final store = MarketStore.instance;
+    final CheckResult r;
+    try {
+      r = await AlertEngine.run(market: store.offline ? null : store.market);
+      await _load();
+    } catch (_) {
+      if (mounted) _snack('Impossible de vérifier les alertes.', error: true);
+      return;
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
     if (!mounted) return;
     final n = r.sent.length;
     _snack(
       n == 0
-          ? 'Aucune nouvelle alerte${r.errors.isEmpty ? '' : ' (${r.errors.length} source(s) en erreur)'}'
-          : '$n alerte${n > 1 ? 's' : ''} envoyée${n > 1 ? 's' : ''}',
+          ? 'Aucune acceptation par un canal${r.errors.isEmpty ? '' : ' (${r.errors.length} erreur(s))'}'
+          : '$n alerte${n > 1 ? 's' : ''} acceptée${n > 1 ? 's' : ''}',
     );
   }
 
@@ -167,6 +178,20 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Ce qui est surveillé', style: t.titleSmall),
+                  ListenableBuilder(
+                    listenable: MarketStore.instance,
+                    builder: (context, _) {
+                      final market = MarketStore.instance.market;
+                      if (market == null || MarketStore.instance.offline) {
+                        return const Text('Alertes prix en pause : aucun relevé réseau disponible.');
+                      }
+                      if (market.closed) return const Text('Marché fermé : aucune alerte de prix.');
+                      if (!market.quotes.any((q) => market.actionable(q, DateTime.now()))) {
+                        return const Text('Alertes prix en pause : aucune cotation récente avec horodatage vérifié.');
+                      }
+                      return const Text('Seules les cotations récentes et horodatées sont évaluées.');
+                    },
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     '${pfs.alerts.length} alerte(s) de prix · ${pfs.wishlist.length} cible(s) de wishlist · '
@@ -241,7 +266,7 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             title: const Text('Même app fermée'),
-            subtitle: const Text('Android regroupe les tâches pour la batterie : l’heure exacte peut varier.'),
+            subtitle: const Text('Android peut différer les vérifications. Pas de temps réel garanti.'),
             trailing: DropdownButton<int>(
               value: c.backgroundMinutes,
               items: const [
@@ -451,11 +476,12 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
           ),
 
           section('Historique'),
+          const Text('Heure de détection · Accepté par un canal ne signifie pas lu. Jusqu’à 3 tentatives par canal.'),
           if (history.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               child: Text(
-                'Aucune alerte envoyée pour l’instant.',
+                'Aucune alerte détectée pour l’instant.',
                 style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.outline),
               ),
             ),
@@ -463,11 +489,7 @@ class _AlertsScreenState extends State<AlertsScreen> with WidgetsBindingObserver
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               title: Text(h.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                '${h.body}\n${_ago(h.at)}${h.channels.isEmpty ? '' : ' · ${h.channels}'}',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
+              subtitle: Text('${_ago(h.at)} · ${h.channels.isEmpty ? 'ancien statut inconnu' : h.channels}\n${h.body}'),
             ),
         ],
       ),

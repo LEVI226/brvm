@@ -44,36 +44,37 @@ class MarketStore extends ChangeNotifier {
 
   Map<String, double> get prices => {for (final q in market?.quotes ?? <Quote>[]) q.symbol: q.close};
 
-  /// Dernier dividende net + sa source : l'avis BRVM fait foi, sinon estimation.
-  (double?, FigureSource) dividendFigure(String sym, {DateTime? priceDate}) {
-    final official = dividends.where((d) => d.symbol == sym && d.netAmount != null).toList()
-      ..sort((a, b) => (b.exDate ?? DateTime(1900)).compareTo(a.exDate ?? DateTime(1900)));
-    final latest = official.firstOrNull;
-    if (latest != null) {
-      final v = officialDividendOnPriceBasis(latest, priceDate ?? market?.fetchedAt ?? DateTime.now());
-      if (v != null) return (v, FigureSource.official);
-    }
-    final est = divHistory[sym]?.last;
-    return est == null ? (null, FigureSource.unavailable) : (est, FigureSource.estimated);
+  static DateTime? quoteDate(MarketSnapshot? snapshot, String symbol) {
+    if (snapshot == null || snapshot.bySymbol(symbol) == null) return null;
+    return snapshot.sessionDate ?? snapshot.quotedAt?.toUtc();
   }
 
-  double? lastDividend(String sym, {DateTime? priceDate}) {
+  /// Sépare le montant de la source de celui comparable au cours choisi.
+  ({double? amount, double? comparable, FigureSource source}) dividendFigure(String sym, {required DateTime? priceDate}) {
     final official = dividends.where((d) => d.symbol == sym && d.netAmount != null).toList()
       ..sort((a, b) => (b.exDate ?? DateTime(1900)).compareTo(a.exDate ?? DateTime(1900)));
     final latest = official.firstOrNull;
     if (latest != null) {
-      final comparable = officialDividendOnPriceBasis(latest, priceDate ?? market?.fetchedAt ?? DateTime.now());
-      if (comparable != null) return comparable;
+      return (amount: latest.netAmount, comparable: officialDividendOnPriceBasis(latest, priceDate), source: FigureSource.official);
     }
-    // Les montants Sika Finance fournis pour Sonatel sont déjà ajustés.
-    return divHistory[sym]?.last;
+    final est = divHistory[sym]?.last;
+    return (amount: est, comparable: estimatedDividendOnPriceBasis(sym, est, priceDate),
+        source: est == null ? FigureSource.unavailable : FigureSource.estimated);
   }
+
+  double? lastDividend(String sym, {DateTime? priceDate}) =>
+      dividendFigure(sym, priceDate: priceDate ?? quoteDate(market, sym)).comparable;
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
     BrvmApi.instance.proxy = p.getString('proxy') ?? (kIsWeb ? 'https://corsproxy.io/?url=' : '');
     refreshMinutes = p.getInt('refresh_min') ?? 15;
-    market = await BrvmApi.instance.cachedMarket();
+    try {
+      market = await BrvmApi.instance.cachedMarket();
+    } catch (_) {
+      // Un cache illisible ne doit pas empêcher le chargement réseau.
+      market = null;
+    }
     offline = market != null;
     notifyListeners();
     await refresh();
@@ -114,7 +115,14 @@ class MarketStore extends ChangeNotifier {
     try {
       market = await BrvmApi.instance.fetchMarket();
       offline = false;
+      notifyListeners();
+      // Ni le cache ni une erreur de dividendes ne participent à la décision prix.
+      final now = DateTime.now();
+      final docs = now.difference(_lastAlertCheck).inMinutes >= 10;
+      if (docs) _lastAlertCheck = now;
+      unawaited(AlertEngine.run(market: market, includeContent: docs).then<void>((_) {}, onError: (_) {}));
     } catch (e) {
+      offline = market != null;
       error = '$e';
     }
     try {
@@ -132,11 +140,6 @@ class MarketStore extends ChangeNotifier {
     } catch (_) {}
     loading = false;
     notifyListeners();
-    // alertes au premier plan, au plus toutes les 10 min (la tâche de fond prend le relais)
-    if (market != null && error == null && DateTime.now().difference(_lastAlertCheck).inMinutes >= 10) {
-      _lastAlertCheck = DateTime.now();
-      AlertEngine.run(market: market).catchError((_) => CheckResult([], [], 0));
-    }
   }
 
   DateTime _lastAlertCheck = DateTime(2000);

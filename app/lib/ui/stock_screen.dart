@@ -1,6 +1,3 @@
-import 'dart:math';
-
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../ai/committee.dart';
@@ -15,6 +12,10 @@ import '../state.dart';
 import 'ai_screen.dart';
 import 'buy_plan_screen.dart';
 import 'fmt.dart';
+import 'experience.dart';
+import 'order_book_screen.dart';
+import 'charting/chart_workspace.dart';
+import 'charting/chart_data.dart';
 import 'widgets.dart';
 import 'portfolio_screen.dart';
 import 'discipline_screen.dart';
@@ -22,17 +23,28 @@ import 'social_screen.dart';
 import 'tools_screen.dart';
 import 'watch_screen.dart';
 
+String quoteOrigin(MarketSnapshot m) {
+  String stamp(DateTime d) => '${dmy(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} UTC';
+  final at = m.quotedAt?.toUtc();
+  final date = at != null
+      ? stamp(at)
+      : m.sessionDate != null
+      ? dmy(m.sessionDate)
+      : 'date inconnue';
+  return '${m.source} · ${m.dissemination}\nCours : $date\nTéléchargé le ${stamp(m.fetchedAt.toUtc())}';
+}
+
 class StockScreen extends StatefulWidget {
   final String symbol;
-  const StockScreen({super.key, required this.symbol});
+  final Future<List<Candle>> Function(String symbol, int days)? historyLoader;
+  const StockScreen({super.key, required this.symbol, this.historyLoader});
   @override
   State<StockScreen> createState() => _StockScreenState();
 }
 
 class _StockScreenState extends State<StockScreen> {
-  static const periods = {'1M': 30, '3M': 91, '6M': 182, '1A': 365, '3A': 1095, '5A': 1826, 'Max': 4000};
-  String period = '1A';
   List<Candle> candles = [];
+  int _generation = 0;
   bool loading = true;
   String? error;
 
@@ -42,35 +54,40 @@ class _StockScreenState extends State<StockScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({int days = 400}) async {
     setState(() {
       loading = true;
       error = null;
     });
+    final generation = ++_generation;
     try {
       // on charge toujours au moins 1 an pour MM200 / perf 1A
-      final d = max(periods[period]!, 400);
-      candles = await BrvmApi.instance.fetchHistory(widget.symbol, days: d);
-    } catch (e) {
-      error = '$e';
+      final loaded = await (widget.historyLoader?.call(widget.symbol, days) ?? BrvmApi.instance.fetchHistory(widget.symbol, days: days));
+      if (!mounted || generation != _generation) return;
+      candles = aggregateCandles(loaded, ChartGranularity.day);
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      error = 'Historique indisponible. Tirez vers le bas pour réessayer.';
     }
-    if (mounted) setState(() => loading = false);
+    if (mounted && generation == _generation) setState(() => loading = false);
   }
 
   String get _socialQuery => SocialApi.queryFor(widget.symbol, MarketStore.instance.market?.bySymbol(widget.symbol)?.name);
 
   String _context(Indicators ind) =>
-      '${buildStockContext(quote: MarketStore.instance.market?.bySymbol(widget.symbol), symbol: widget.symbol, ind: ind, candles: candles, dividends: MarketStore.instance.dividends, market: MarketStore.instance.market, pf: PortfolioStore.instance.summary())}\n${cachedSocial(_socialQuery)?.toPrompt() ?? ''}';
+      '${buildStockContext(quote: MarketStore.instance.market?.bySymbol(widget.symbol), symbol: widget.symbol, ind: ind, candles: candles, dividends: MarketStore.instance.dividends, market: MarketStore.instance.market)}\n${cachedSocial(_socialQuery)?.toPrompt() ?? ''}';
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: MarketStore.instance, builder: (context, _) => _buildStock(context));
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([MarketStore.instance, PortfolioStore.instance, ExperienceSettings.instance]),
+    builder: (context, _) => _buildStock(context),
+  );
 
   Widget _buildStock(BuildContext context) {
     final st = MarketStore.instance;
     final q = st.market?.bySymbol(widget.symbol);
-    final ind = Indicators.compute(candles, lastDividend: st.lastDividend(widget.symbol, priceDate: candles.lastOrNull?.date));
-    final cut = DateTime.now().subtract(Duration(days: periods[period]!));
-    final shown = candles.where((c) => c.date.isAfter(cut)).toList();
+    final dividend = st.dividendFigure(widget.symbol, priceDate: candles.lastOrNull?.date);
+    final ind = Indicators.compute(candles, lastDividend: dividend.comparable);
     final divs = st.dividends.where((d) => d.symbol == widget.symbol).toList();
     final fav = PortfolioStore.instance.watchlist.contains(widget.symbol);
 
@@ -84,6 +101,7 @@ class _StockScreenState extends State<StockScreen> {
           ],
         ),
         actions: [
+          const ExperienceModeButton(),
           IconButton(
             tooltip: fav ? 'Retirer des favoris' : 'Ajouter aux favoris',
             icon: Icon(fav ? Icons.star : Icons.star_border),
@@ -133,14 +151,36 @@ class _StockScreenState extends State<StockScreen> {
         child: ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            if (st.market case final market?) ...[
+              if (q == null) Text(market.statusOf(widget.symbol).label),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  market.quotedAt != null
+                      ? 'Cours du ${dmy(market.quotedAt)}'
+                      : market.sessionDate != null
+                      ? 'Séance du ${dmy(market.sessionDate)}'
+                      : 'Cours : date non établie',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(quoteOrigin(market), style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
             if (q != null) ...[
               Text(q.name, style: Theme.of(context).textTheme.titleMedium),
               Text('${q.sector} · ${q.country}', style: Theme.of(context).textTheme.labelMedium),
               const SizedBox(height: 4),
-              Row(
+              Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(fcfa(q.close), style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(width: 10),
                   Text(pct(q.changePct), style: TextStyle(color: changeColor(q.changePct), fontSize: 16)),
                 ],
               ),
@@ -168,181 +208,176 @@ class _StockScreenState extends State<StockScreen> {
               ),
             ],
             const SizedBox(height: 10),
-            // Périodes : chips défilantes (8 segments ne tiennent pas en grande police)
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final p in periods.keys)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(p),
-                        selected: period == p,
-                        showCheckmark: false,
-                        visualDensity: const VisualDensity(horizontal: -2, vertical: -4),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onSelected: (_) {
-                          setState(() => period = p);
-                          _load();
+            if (loading)
+              const SizedBox(height: 260, child: Center(child: CircularProgressIndicator()))
+            else if (error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Column(
+                  children: [
+                    Text(error!),
+                    TextButton(onPressed: _load, child: const Text('Réessayer')),
+                  ],
+                ),
+              )
+            else
+              ChartWorkspace(symbol: widget.symbol, candles: candles, advanced: ExperienceSettings.instance.advanced),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const ValueKey('open-order-book'),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Achats et ventes'),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderBookScreen(symbol: widget.symbol))),
+            ),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              key: ValueKey('stock-details-${ExperienceSettings.instance.advanced}'),
+              initiallyExpanded: ExperienceSettings.instance.advanced,
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Analyse, dividendes et outils'),
+              children: [
+                TextButton.icon(
+                  onPressed: () => _load(days: 4000),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Charger l’historique long'),
+                ),
+                if (candles.isNotEmpty)
+                  _AutoCard(AutoAnalysis.build(ind, dh: st.divHistory[widget.symbol], marketMedianYield: st.medianYield, q: q)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.travel_explore),
+                        label: Text(
+                          cachedSocial(_socialQuery) == null
+                              ? 'Buzz 30 j'
+                              : 'Buzz : ${cachedSocial(_socialQuery)!.posts.length} · ton ${cachedSocial(_socialQuery)!.index}',
+                        ),
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => Scaffold(
+                                appBar: AppBar(title: Text('Buzz · ${widget.symbol}')),
+                                body: SocialView(initialQuery: _socialQuery),
+                              ),
+                            ),
+                          );
+                          if (mounted) setState(() {});
                         },
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 240,
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : error != null
-                  ? Center(child: Text(error!))
-                  : shown.length < 2
-                  ? const Center(child: Text('Historique indisponible'))
-                  : _Chart(candles: candles, shown: shown),
-            ),
-            const Wrap(
-              spacing: 12,
-              children: [_Legend(Colors.blue, 'Cours'), _Legend(Colors.orange, 'MM20'), _Legend(Colors.purple, 'MM50')],
-            ),
-            const SizedBox(height: 12),
-            if (candles.isNotEmpty)
-              _AutoCard(AutoAnalysis.build(ind, dh: st.divHistory[widget.symbol], marketMedianYield: st.medianYield, q: q)),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.travel_explore),
-                    label: Text(
-                      cachedSocial(_socialQuery) == null
-                          ? 'Buzz 30 j'
-                          : 'Buzz : ${cachedSocial(_socialQuery)!.posts.length} · ton ${cachedSocial(_socialQuery)!.index}',
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.straighten),
+                        label: const Text('Taille', maxLines: 1),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: Text('Taille de position · ${widget.symbol}')),
+                              body: SizingCalculator(symbol: widget.symbol),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(title: Text('Buzz · ${widget.symbol}')),
-                            body: SocialView(initialQuery: _socialQuery),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (candles.isNotEmpty) _IndicatorsCard(ind),
+                const SizedBox(height: 12),
+                if (LlmConfig.instance.ready.isEmpty)
+                  const Text(
+                    'Analyse IA facultative. Configuration dans Explorer › Outils et simulateurs › Réglages.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          icon: const Icon(Icons.groups),
+                          label: const Text('Comité IA'),
+                          onPressed: candles.isEmpty
+                              ? null
+                              : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => CommitteeScreen(title: widget.symbol, context: _context(ind)),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.chat),
+                          label: const Text('Discuter du titre'),
+                          onPressed: candles.isEmpty
+                              ? null
+                              : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChatScreen(title: widget.symbol, extraContext: _context(ind)),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 12),
+                Text('Dividendes', style: Theme.of(context).textTheme.titleMedium),
+                if (st.divHistory[widget.symbol] != null)
+                  Builder(
+                    builder: (context) {
+                      final dh = st.divHistory[widget.symbol]!;
+                      final ys = dh.amount.keys.toList()..sort();
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 16,
+                                runSpacing: 6,
+                                children: [
+                                  for (final y in ys)
+                                    Column(
+                                      children: [
+                                        Text('Ex. $y', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                                        Text(n0(dh.amount[y]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                        Text(pct(dh.yieldPct[y]), style: const TextStyle(fontSize: 11, color: Colors.green)),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text('Croissance annuelle moyenne : ${pct(dh.growth, d: 1)} · versé ${dh.paidYears}/${ys.length} ans'),
+                            ],
                           ),
                         ),
                       );
-                      if (mounted) setState(() {});
                     },
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.straighten),
-                    label: const Text('Taille', maxLines: 1),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => Scaffold(
-                          appBar: AppBar(title: Text('Taille de position · ${widget.symbol}')),
-                          body: SizingCalculator(symbol: widget.symbol),
-                        ),
-                      ),
-                    ),
+                if (divs.isEmpty) const Text('Aucun dividende dans le calendrier de l\'exercice en cours.'),
+                for (final d in divs)
+                  ListTile(
+                    dense: true,
+                    title: Text('${n0(d.netAmount)} FCFA net publié${d.yieldPct == null ? '' : ' · rendement publié ${pct(d.yieldPct)}'}'),
+                    subtitle: Text('Détachement ${dmy(d.exDate)} · Paiement ${dmy(d.payDate)}'),
+                    trailing: Text(d.status),
                   ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Sources : BRVM (séances et calendrier officiel), Sika Finance (historiques). '
+                  'Score et analyses = aide à la décision, pas un conseil en investissement.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (candles.isNotEmpty) _IndicatorsCard(ind),
-            const SizedBox(height: 12),
-            if (LlmConfig.instance.ready.isEmpty)
-              const Text(
-                '💡 Analyse IA optionnelle : ajoute une clé (Claude, GPT, Gemini, Grok) ou Ollama dans Outils › Réglages.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.groups),
-                      label: const Text('Comité IA'),
-                      onPressed: candles.isEmpty
-                          ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => CommitteeScreen(title: widget.symbol, context: _context(ind)),
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.chat),
-                      label: const Text('Discuter du titre'),
-                      onPressed: candles.isEmpty
-                          ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ChatScreen(title: widget.symbol, extraContext: _context(ind)),
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 12),
-            Text('Dividendes', style: Theme.of(context).textTheme.titleMedium),
-            if (st.divHistory[widget.symbol] != null)
-              Builder(
-                builder: (context) {
-                  final dh = st.divHistory[widget.symbol]!;
-                  final ys = dh.amount.keys.toList()..sort();
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 16,
-                            runSpacing: 6,
-                            children: [
-                              for (final y in ys)
-                                Column(
-                                  children: [
-                                    Text('Ex. $y', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                                    Text(n0(dh.amount[y]), style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text(pct(dh.yieldPct[y]), style: const TextStyle(fontSize: 11, color: Colors.green)),
-                                  ],
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text('Croissance annuelle moyenne : ${pct(dh.growth, d: 1)} · versé ${dh.paidYears}/${ys.length} ans'),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            if (divs.isEmpty) const Text('Aucun dividende dans le calendrier de l\'exercice en cours.'),
-            for (final d in divs)
-              ListTile(
-                dense: true,
-                title: Text('${n0(d.netAmount)} FCFA net · rendement ${pct(d.yieldPct)}'),
-                subtitle: Text('Détachement ${dmy(d.exDate)} · Paiement ${dmy(d.payDate)}'),
-                trailing: Text(d.status),
-              ),
-            const SizedBox(height: 8),
-            const Text(
-              'Sources : BRVM (séances et calendrier officiel), Sika Finance (historiques). '
-              'Score et analyses = aide à la décision, pas un conseil en investissement.',
-              style: TextStyle(fontSize: 11, color: Colors.grey),
             ),
           ],
         ),
@@ -441,9 +476,11 @@ class _AutoCard extends StatelessWidget {
               child: Text(a.explain, style: Theme.of(context).textTheme.bodySmall),
             ),
             const SizedBox(height: 8),
-            for (final p in a.positives) Text('✅ $p'),
-            for (final p in a.watch) Text('👀 $p'),
-            for (final p in a.negatives) Text('⚠️ $p'),
+            for (final p in a.positives)
+              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.check_circle_outline), title: Text(p)),
+            for (final p in a.watch)
+              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.visibility_outlined), title: Text(p)),
+            for (final p in a.negatives) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline), title: Text(p)),
             const SizedBox(height: 6),
             const Text(
               'Règles fixes et transparentes (lib/analysis/auto_analysis.dart). Indicatif, pas un conseil.',
@@ -451,94 +488,6 @@ class _AutoCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Legend extends StatelessWidget {
-  final Color c;
-  final String t;
-  const _Legend(this.c, this.t);
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(width: 12, height: 3, color: c),
-      const SizedBox(width: 4),
-      Text(t, style: const TextStyle(fontSize: 12)),
-    ],
-  );
-}
-
-class _Chart extends StatelessWidget {
-  final List<Candle> candles, shown;
-  const _Chart({required this.candles, required this.shown});
-  @override
-  Widget build(BuildContext context) {
-    final closes = candles.map((c) => c.close).toList();
-    final s20 = Indicators.smaSeries(closes, 20);
-    final s50 = Indicators.smaSeries(closes, 50);
-    final offset = candles.length - shown.length;
-    List<FlSpot> spots(List<double?> s) => [
-      for (var i = 0; i < shown.length; i++)
-        if (s[offset + i] != null) FlSpot(i.toDouble(), s[offset + i]!),
-    ];
-    final price = [for (var i = 0; i < shown.length; i++) FlSpot(i.toDouble(), shown[i].close)];
-    final minY = shown.map((c) => c.close).reduce(min);
-    final maxY = shown.map((c) => c.close).reduce(max);
-    final pad = max((maxY - minY) * .08, 1.0);
-    LineChartBarData line(List<FlSpot> s, Color c, double w, {bool area = false}) => LineChartBarData(
-      spots: s,
-      color: c,
-      barWidth: w,
-      dotData: const FlDotData(show: false),
-      isCurved: false,
-      belowBarData: BarAreaData(show: area, color: c.withValues(alpha: .08)),
-    );
-    return LineChart(
-      LineChartData(
-        minY: minY - pad,
-        maxY: maxY + pad,
-        gridData: const FlGridData(drawVerticalLine: false),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 52,
-              getTitlesWidget: (v, m) => Text(n0(v), style: const TextStyle(fontSize: 10)),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 22,
-              interval: max(1, shown.length / 4).floorToDouble(),
-              getTitlesWidget: (v, m) {
-                final i = v.toInt();
-                if (i < 0 || i >= shown.length) return const SizedBox();
-                final d = shown[i].date;
-                return Text('${d.day}/${d.month}/${d.year % 100}', style: const TextStyle(fontSize: 10));
-              },
-            ),
-          ),
-        ),
-        lineTouchData: LineTouchData(
-          touchTooltipData: LineTouchTooltipData(
-            getTooltipItems: (spots) => spots.map((s) {
-              if (s.barIndex != 0) return null;
-              final c = shown[s.x.toInt()];
-              return LineTooltipItem(
-                '${dmy(c.date)}\n${n0(c.close)} FCFA\nVol ${n0(c.volume)}',
-                const TextStyle(color: Colors.white, fontSize: 11),
-              );
-            }).toList(),
-          ),
-        ),
-        lineBarsData: [line(price, Colors.blue, 2, area: true), line(spots(s20), Colors.orange, 1.2), line(spots(s50), Colors.purple, 1.2)],
       ),
     );
   }

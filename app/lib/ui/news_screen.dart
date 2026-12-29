@@ -37,13 +37,13 @@ class _NewsScreenState extends State<NewsScreen> {
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: [
-            Tab(text: '⭐ Mes titres'),
-            Tab(text: '📰 Actus'),
-            Tab(text: '🚀 OPV & opérations'),
-            Tab(text: '💰 Détachements'),
-            Tab(text: '📢 Annonces'),
-            Tab(text: '📄 BOC / AG'),
-            Tab(text: '🗣️ Social'),
+            Tab(text: 'Mes titres'),
+            Tab(text: 'Actus'),
+            Tab(text: 'OPV et opérations'),
+            Tab(text: 'Détachements'),
+            Tab(text: 'Annonces'),
+            Tab(text: 'BOC et AG'),
+            Tab(text: 'Social'),
           ],
         ),
         Expanded(
@@ -556,7 +556,10 @@ class _MyAgenda extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
         children: [
-          Text('${mine.length} titre${mine.length > 1 ? 's' : ''} suivi${mine.length > 1 ? 's' : ''} : ${(mine.toList()..sort()).join(', ')}', style: t.bodySmall),
+          Text(
+            '${mine.length} titre${mine.length > 1 ? 's' : ''} suivi${mine.length > 1 ? 's' : ''} : ${(mine.toList()..sort()).join(', ')}',
+            style: t.bodySmall,
+          ),
           if (st.newsLoading) const Padding(padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator(minHeight: 2)),
           if (items.isEmpty && !st.newsLoading)
             const Padding(

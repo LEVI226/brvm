@@ -48,11 +48,17 @@ class _MarketScreenState extends State<MarketScreen> {
         final m = st.market;
         final query = search.text;
         final wl = PortfolioStore.instance.watchlist;
+        final now = DateTime.now();
+        final signalPrices = <String, double>{
+          if (m != null && !st.offline)
+            for (final q in m.quotes)
+              if (m.actionable(q, now)) q.symbol: q.close,
+        };
         final alerts = [
-          ...PortfolioStore.instance.triggeredAlerts(st.prices),
+          ...PortfolioStore.instance.triggeredAlerts(signalPrices),
           for (final w in PortfolioStore.instance.wishlist)
-            if ((st.prices[w.symbol] ?? double.infinity) <= w.targetPrice)
-              'Wishlist : ${w.symbol} à ${n0(st.prices[w.symbol])} ≤ cible ${n0(w.targetPrice)}',
+            if (signalPrices[w.symbol] case final price? when price <= w.targetPrice)
+              'Wishlist : ${w.symbol} à ${n0(price)} ≤ cible ${n0(w.targetPrice)}',
         ];
         final positions = PortfolioStore.instance.summary().positions;
         final dets = st.nextDetachments
@@ -62,6 +68,11 @@ class _MarketScreenState extends State<MarketScreen> {
                   (d.exDate == null || d.exDate!.difference(DateTime.now()).inDays <= 21),
             )
             .toList();
+        final excluded =
+            m?.excluded.entries
+                .where((e) => sector.isEmpty && (!onlyWatch || wl.contains(e.key)) && e.key.toLowerCase().contains(query.toLowerCase()))
+                .toList() ??
+            [];
         var list = [...?m?.quotes];
         if (query.isNotEmpty) {
           final q = query.toLowerCase();
@@ -167,17 +178,17 @@ class _MarketScreenState extends State<MarketScreen> {
                     action: FilledButton.icon(onPressed: st.refresh, icon: const Icon(Icons.refresh), label: const Text('Réessayer')),
                   ),
                 ),
-              if (m != null && m.quotes.isEmpty)
+              if (m != null && m.quotes.isEmpty && m.excluded.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: EmptyState(
                     icon: Icons.event_busy,
                     title: 'Aucune cotation publiée',
-                    subtitle: 'La BRVM n’a pas encore publié de cours pour cette séance.',
+                    subtitle: 'Aucun cours lisible dans les données reçues.',
                     action: OutlinedButton.icon(onPressed: st.refresh, icon: const Icon(Icons.refresh), label: const Text('Actualiser')),
                   ),
                 )
-              else if (m != null && list.isEmpty)
+              else if (m != null && list.isEmpty && excluded.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: EmptyState(
@@ -200,6 +211,11 @@ class _MarketScreenState extends State<MarketScreen> {
                 itemCount: list.length,
                 itemBuilder: (c, i) =>
                     _QuoteTile(list[i], wl.contains(list[i].symbol), selected: widget.selected == list[i].symbol, onTap: _open),
+              ),
+              SliverList.builder(
+                itemCount: excluded.length,
+                itemBuilder: (_, i) =>
+                    ListTile(title: Text(excluded[i].key), subtitle: Text(excluded[i].value.label), onTap: () => _open(excluded[i].key)),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
@@ -244,7 +260,7 @@ class _Banner extends StatelessWidget {
 /// Traduit une exception brute en phrase compréhensible.
 String friendlyError(String e, {bool offline = false}) {
   final l = e.toLowerCase();
-  final head = offline ? 'Hors-ligne : cours de la dernière séance en cache. ' : '';
+  final head = offline ? 'Hors-ligne : données en cache. ' : '';
   if (l.contains('host lookup') || l.contains('socketexception') || l.contains('network is unreachable')) {
     return '${head}Pas de connexion internet.';
   }
@@ -310,10 +326,8 @@ class _MarketHero extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${m.closed ? 'Fermée' : 'Ouverte'} · cours du ${lastSession(hist, m)} · màj ${m.fetchedAt.hour.toString().padLeft(2, '0')}:${m.fetchedAt.minute.toString().padLeft(2, '0')}',
+                    '${m.closed ? 'Fermée ou non confirmée' : 'Ouverte'} · ${quoteOrigin(m)}',
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -524,21 +538,4 @@ class _QuoteTile extends StatelessWidget {
       ),
     ),
   );
-}
-
-const _jours = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
-
-/// Date de la dernière séance réellement cotée (dernier point de l'historique
-/// BRVM-C), pas l'heure de consultation : le dimanche on lit « ven. 27/11 ».
-String lastSession(List<Candle> hist, MarketSnapshot m) {
-  var d = hist.isEmpty ? null : hist.last.date;
-  if (d == null) {
-    // Historique pas encore chargé : dernier jour ouvré, jamais l'heure de consultation
-    // (le dimanche, brvm.org renvoie la date du jour, qui n'est pas une séance).
-    d = m.fetchedAt;
-    while (d!.weekday > 5) {
-      d = d.subtract(const Duration(days: 1));
-    }
-  }
-  return '${_jours[d.weekday - 1]} ${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 }

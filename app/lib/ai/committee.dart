@@ -58,7 +58,8 @@ String buildStockContext({
   required List<Candle> candles,
   required List<Dividend> dividends,
   required MarketSnapshot? market,
-  required PortfolioSummary pf,
+  // Compatibilité : une fiche publique ne sérialise jamais le portefeuille.
+  PortfolioSummary? pf,
 }) {
   final b = StringBuffer();
   b.writeln('### Titre $symbol ${quote != null ? '— ${quote.name} (${quote.sector}, ${quote.country})' : ''}');
@@ -95,13 +96,6 @@ String buildStockContext({
       );
     }
   }
-  final pos = pf.positions[symbol];
-  b.writeln(
-    pos != null && pos.qty > 0
-        ? 'Position actuelle: ${pos.qty.toStringAsFixed(0)} titres, PRU ${pos.pru.toStringAsFixed(0)} FCFA'
-        : 'Position actuelle: aucune.',
-  );
-  b.writeln('Trésorerie disponible: ${pf.cash.toStringAsFixed(0)} FCFA');
   return b.toString();
 }
 
@@ -121,19 +115,14 @@ String marketContext(MarketSnapshot m, {bool short = false}) {
   return b.toString();
 }
 
-String portfolioContext(PortfolioSummary pf, Map<String, double> prices) {
-  final b = StringBuffer('### Mon portefeuille\n');
+/// Les anciens appelants préparent le contexte avant le choix de l’utilisateur.
+/// Ne jamais y joindre de données privées implicitement.
+String portfolioContext(PortfolioSummary pf, Map<String, double> prices, {bool includePositions = false}) {
+  if (!includePositions) return '';
+  final b = StringBuffer('### Positions ouvertes\n');
   for (final p in pf.positions.values.where((p) => p.qty > 0)) {
-    final px = prices[p.symbol] ?? p.pru;
-    b.writeln(
-      '${p.symbol}: ${p.qty.toStringAsFixed(0)} titres, PRU ${p.pru.toStringAsFixed(0)}, cours ${px.toStringAsFixed(0)}, '
-      'P/L latente ${((px - p.pru) * p.qty).toStringAsFixed(0)} FCFA, dividendes reçus ${p.dividends.toStringAsFixed(0)}',
-    );
+    b.writeln('${p.symbol}: ${p.qty} titres, PRU ${p.pru.toStringAsFixed(2)} FCFA');
   }
-  b.writeln(
-    'Trésorerie ${pf.cash.toStringAsFixed(0)} | Apports nets ${pf.netDeposits.toStringAsFixed(0)} | '
-    'Gain total ${pf.totalGain(prices).toStringAsFixed(0)} FCFA',
-  );
   return b.toString();
 }
 

@@ -46,7 +46,7 @@ class _Principles extends StatelessWidget {
       for (final (i, p) in marketWizardsPrinciples.indexed)
         Card(
           child: ListTile(
-            leading: Text(p.emoji, style: const TextStyle(fontSize: 26)),
+            leading: const Icon(Icons.menu_book_outlined),
             title: Text('${i + 1}. ${p.title}', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${p.idea}\n➜ ${p.brvm}'),
             isThreeLine: true,
@@ -193,7 +193,7 @@ class _SizingCalculatorState extends State<SizingCalculator> {
             ),
           ),
         ),
-        for (final w in r.warnings) Text('⚠️ $w'),
+        for (final w in r.warnings) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline), title: Text(w)),
       ],
     );
   }

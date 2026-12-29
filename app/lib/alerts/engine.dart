@@ -11,6 +11,13 @@ import '../data/youtube.dart';
 import '../portfolio/portfolio.dart';
 import 'channels.dart';
 
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/common.dart';
+
+import 'queue_web.dart' if (dart.library.io) 'queue_native.dart';
+
+part 'queue.dart';
+
 enum AlertKind { price, wish, move, detach, operation, company, video, summary }
 
 class AlertEvent {
@@ -19,9 +26,8 @@ class AlertEvent {
   final String title, body;
   final String url;
 
-  /// clés regroupées dans cette alerte (marquées envoyées avec elle)
-  final List<String> alsoKeys;
-  AlertEvent(this.key, this.kind, this.title, this.body, {this.url = '', this.alsoKeys = const []});
+  bool get isPrice => kind == AlertKind.price || kind == AlertKind.wish || kind == AlertKind.move;
+  AlertEvent(this.key, this.kind, this.title, this.body, {this.url = ''});
 
   /// Alertes « importantes » : seules envoyées par SMS si l'option est cochée.
   bool get important => kind == AlertKind.price || kind == AlertKind.wish || kind == AlertKind.operation;
@@ -82,14 +88,16 @@ class AlertEngine {
     final t = now ?? DateTime.now();
     final out = <AlertEvent>[];
     final px = {for (final q in market?.quotes ?? <Quote>[]) q.symbol: q};
-    // Clé de séance = les données elles-mêmes (le libellé brvm.org contient
-    // l'heure de consultation et change à chaque appel).
-    String sess(Quote q) => '${q.close}:${q.changePct}';
+    // Ne jamais utiliser l’heure de téléchargement pour dédupliquer.
+    final session = (market?.sessionDate ?? market?.quotedAt?.toUtc())?.toIso8601String().substring(0, 10);
+    String sess(Quote q) => '$session:${q.close}:${q.changePct}';
 
     if (cfg.priceAlerts && market != null) {
       for (final a in priceAlerts) {
         final q = px[a.symbol];
-        if (q == null) continue;
+        if (q == null || !market.actionable(q, t) || !a.price.isFinite || a.price <= 0) {
+          continue;
+        }
         final hit = a.above ? q.close >= a.price : q.close <= a.price;
         if (hit) {
           out.add(
@@ -104,7 +112,9 @@ class AlertEngine {
       }
       for (final w in wishlist) {
         final q = px[w.symbol];
-        if (q == null || w.targetPrice <= 0 || q.close > w.targetPrice) continue;
+        if (q == null || !market.actionable(q, t) || !w.targetPrice.isFinite || w.targetPrice <= 0 || q.close > w.targetPrice) {
+          continue;
+        }
         final qty = w.budget > 0 ? (w.budget / q.close).floor() : 0;
         out.add(
           AlertEvent(
@@ -121,7 +131,9 @@ class AlertEngine {
     if (cfg.bigMoves && market != null) {
       for (final s in followed) {
         final q = px[s];
-        if (q == null || q.changePct.abs() < cfg.moveThreshold) continue;
+        if (q == null || !market.actionable(q, t) || !q.changePct.isFinite || q.changePct.abs() < cfg.moveThreshold) {
+          continue;
+        }
         out.add(
           AlertEvent(
             'mv:$s:${sess(q)}',
@@ -193,18 +205,24 @@ class AlertEngine {
 
     if (cfg.videos) {
       for (final v in videos) {
-        if (v.published != null && t.difference(v.published!).inDays > 3) continue;
+        if (v.published != null && t.difference(v.published!).inDays > 3) {
+          continue;
+        }
         out.add(AlertEvent('yt:${v.id}', AlertKind.video, '▶️ ${v.channelTitle}', v.title, url: v.url));
       }
     }
 
-    if (cfg.dailySummary && market != null && market.closed && market.quotes.isNotEmpty) {
+    if (cfg.dailySummary &&
+        market != null &&
+        market.closed &&
+        session == t.toUtc().toIso8601String().substring(0, 10) &&
+        market.quotes.isNotEmpty) {
       final sorted = [...market.quotes]..sort((a, b) => b.changePct.compareTo(a.changePct));
       final c = market.indices.where((i) => i.name == 'BRVM-C').firstOrNull;
       final mine = followed.where(px.containsKey).map((s) => '$s ${_p(px[s]!.changePct)}').take(6).join(' · ');
       out.add(
         AlertEvent(
-          'sum:${c?.value}:${c?.changePct}:${market.tradedValue}',
+          'sum:$session:${c?.value}:${c?.changePct}:${market.tradedValue}',
           AlertKind.summary,
           '📊 Clôture BRVM',
           '${c == null ? '' : 'BRVM-C ${c.value.toStringAsFixed(2).replaceAll('.', ',')} (${_p(c.changePct ?? 0)})\n'}'
@@ -217,208 +235,213 @@ class AlertEngine {
     return out;
   }
 
-  static bool _running = false;
-
-  /// Vérification complète : télécharge, évalue, déduplique, envoie, journalise.
-  /// [market] : données déjà chargées au premier plan (évite un 2e téléchargement).
-  /// [dryRun] : n'envoie rien, renvoie seulement ce qui serait envoyé.
-  static Future<CheckResult> run({MarketSnapshot? market, bool dryRun = false}) async {
-    if (_running) return CheckResult([], ['Vérification déjà en cours'], 0);
-    _running = true;
-    try {
-      return await _run(market, dryRun);
-    } finally {
-      _running = false;
+  static Future<void> _send(AlertConfig c, String channel, AlertEvent e, int id) async {
+    switch (channel) {
+      case 'notif':
+        if (!await Channels.localAllowed()) {
+          throw StateError('Notifications bloquées');
+        }
+        final group = switch (e.kind) {
+          AlertKind.video => 'videos',
+          AlertKind.summary => 'resume',
+          _ => e.isPrice ? 'alertes' : 'marche',
+        };
+        await Channels.local(id, e.title, e.body, channel: group);
+      case 'Telegram':
+        if (c.tgToken.isEmpty || c.tgChat.isEmpty) {
+          throw StateError('Configuration incomplète');
+        }
+        await Channels.telegram(c.tgToken, c.tgChat, e.text);
+      case 'WhatsApp':
+        if (c.waPhone.isEmpty || c.waKey.isEmpty) {
+          throw StateError('Configuration incomplète');
+        }
+        await Channels.whatsapp(c.waPhone, c.waKey, e.text);
+      case 'SMS':
+        if (c.smsTo.isEmpty) throw StateError('Configuration incomplète');
+        await Channels.sms(c.smsTo, '${e.title}\n${e.body}');
     }
   }
 
-  static Future<CheckResult> _run(MarketSnapshot? market, bool dryRun) async {
+  static Future<List<SentRecord>> history(SharedPreferences prefs) async {
+    final legacy = (jsonDecode(prefs.getString('alert_history') ?? '[]') as List).map((e) => SentRecord.fromJson(e));
+    try {
+      final queue = await AlertQueue.load();
+      try {
+        return [...queue.history(DateTime.now()), ...legacy];
+      } finally {
+        queue.close();
+      }
+    } catch (_) {
+      return legacy.toList();
+    }
+  }
+
+  /// Les prix passent à chaque relevé, sans verrou Dart partagé avec les contenus.
+  /// Seul le chargement des contenus est espacé au premier plan.
+  static Future<CheckResult> run({
+    MarketSnapshot? market,
+    bool dryRun = false,
+    bool includeContent = true,
+    AlertQueue? queue,
+    AlertSender? sender,
+    DateTime Function() clock = DateTime.now,
+    Future<(List<YtVideo>, List<String>)> Function(List<YtChannel>) loadVideos = YoutubeFeeds.fetchAll,
+  }) async {
     final p = await SharedPreferences.getInstance();
-    await p.reload(); // la tâche de fond et l'app partagent ces préférences
+    await p.reload();
     final cfg = await AlertConfig.load();
     final errors = <String>[];
-    List<T> list<T>(String key, T Function(dynamic) f) => ((jsonDecode(p.getString(key) ?? '[]')) as List).map(f).toList();
+    final accepted = <AlertEvent>[];
+    final api = BrvmApi.instance;
+    if (market == null) {
+      try {
+        market = await api.fetchMarket(withSectors: false);
+      } catch (_) {
+        errors.add('Cours indisponibles');
+      }
+    }
+    List<T> list<T>(String key, T Function(dynamic) f) {
+      try {
+        return (jsonDecode(p.getString(key) ?? '[]') as List).map(f).toList();
+      } catch (_) {
+        errors.add('Données locales invalides : $key');
+        return [];
+      }
+    }
 
     final priceAlerts = list('alerts', (e) => Alert.fromJson(e));
     final wish = list('wishlist', (e) => WishItem.fromJson(e));
     final txs = list('txs', (e) => Tx.fromJson(e));
     final positions = PortfolioStore.computeSummary(txs).positions;
     final followed = {...p.getStringList('watchlist') ?? <String>[], ...positions.keys, ...wish.map((w) => w.symbol)};
-
-    final api = BrvmApi.instance;
-    if (market == null) {
-      try {
-        market = await api.fetchMarket(withSectors: false);
-      } catch (e) {
-        errors.add('Cours : $e');
-      }
-    }
-    var upcoming = <UpcomingDividend>[];
-    if (cfg.detachments) {
-      try {
-        upcoming = (await api.fetchSikaDividends()).$1;
-      } catch (e) {
-        errors.add('Dividendes : $e');
-      }
-    }
-    // Avis / communiqués / vidéos : au plus une fois par heure (sites lents).
-    final lastDocs = DateTime.fromMillisecondsSinceEpoch(p.getInt('alert_docs_ts') ?? 0);
-    final docsDue = DateTime.now().difference(lastDocs).inMinutes >= 55;
-    var avis = <NewsItem>[], annonces = <NewsItem>[];
-    var videos = <YtVideo>[];
+    final store = dryRun ? null : queue ?? await AlertQueue.load();
+    final deliver = sender ?? (String ch, AlertEvent e, int id) => _send(cfg, ch, e, id);
+    final snap = market;
     var videosChecked = 0;
-    if (docsDue) {
-      if (cfg.operations) {
-        try {
-          avis = await api.fetchAvis(pages: 1);
-        } catch (e) {
-          errors.add('Avis BRVM : $e');
-        }
-        try {
-          avis.addAll(await api.fetchPressOperations(days: 14));
-        } catch (e) {
-          errors.add('Presse : $e');
+    try {
+      if (snap != null) {
+        final candidates = evaluate(
+          cfg: cfg,
+          market: snap,
+          now: clock(),
+          priceAlerts: priceAlerts,
+          wishlist: wish,
+          followed: followed,
+          positionsValue: {
+            for (final e in positions.entries)
+              if (snap.bySymbol(e.key) case final q?) e.key: e.value.qty * q.close,
+          },
+        ).where((e) => e.isPrice).toList();
+        if (dryRun) {
+          accepted.addAll(candidates);
+        } else {
+          final result = await store!.dispatch(
+            candidates,
+            cfg,
+            prices: true,
+            send: deliver,
+            clock: clock,
+            priceUntil: snap.quotedAt?.add(MarketSnapshot.alertValidity),
+            observedAt: snap.closed || snap.quotedAt == null || snap.quotedAt!.isAfter(clock())
+                ? (snap.fetchedAt.isAfter(clock()) ? clock() : snap.fetchedAt)
+                : snap.quotedAt,
+            valid: (e, t) {
+              final q = snap.bySymbol(e.key.split(':')[1]);
+              return q != null && snap.actionable(q, t);
+            },
+          );
+          accepted.addAll(result.sent);
+          errors.addAll(result.errors);
+          await p.setString('alert_last_run', clock().toIso8601String());
         }
       }
-      if (cfg.companyNews && followed.isNotEmpty) {
-        for (final t in ['communiques', 'convocations-assemblees-generales']) {
+      if (includeContent) {
+        var upcoming = <UpcomingDividend>[];
+        if (cfg.detachments) {
           try {
-            annonces.addAll(await api.fetchAnnonces(t));
-          } catch (e) {
-            errors.add('Annonces : $e');
+            upcoming = (await api.fetchSikaDividends()).$1;
+          } catch (_) {
+            errors.add('Dividendes indisponibles');
+          }
+        }
+        // Avis / communiqués / vidéos : au plus une fois par heure (sites lents).
+        final lastDocs = DateTime.fromMillisecondsSinceEpoch(p.getInt('alert_docs_ts') ?? 0);
+        final docsDue = clock().difference(lastDocs).inMinutes >= 55;
+        var avis = <NewsItem>[], annonces = <NewsItem>[];
+        var videos = <YtVideo>[];
+
+        if (docsDue) {
+          if (cfg.operations) {
+            try {
+              avis = await api.fetchAvis(pages: 1);
+            } catch (_) {
+              errors.add('Avis BRVM indisponibles');
+            }
+            try {
+              avis.addAll(await api.fetchPressOperations(days: 14));
+            } catch (_) {
+              errors.add('Presse indisponible');
+            }
+          }
+          if (cfg.companyNews && followed.isNotEmpty) {
+            for (final t in ['communiques', 'convocations-assemblees-generales']) {
+              try {
+                annonces.addAll(await api.fetchAnnonces(t));
+              } catch (_) {
+                errors.add('Annonces indisponibles');
+              }
+            }
+          }
+          if (cfg.videos) {
+            try {
+              final chans = await YoutubeFeeds.loadFollowed();
+              final (v, e) = await loadVideos(chans);
+              videos = v;
+              videosChecked = chans.length;
+              if (e.isNotEmpty) errors.add('YouTube indisponible');
+            } catch (_) {
+              errors.add('YouTube indisponible');
+            }
+          }
+        }
+
+        final seen = (p.getStringList('yt_seen') ?? []).toSet();
+        final legacy = jsonDecode(p.getString('alert_sent') ?? '{}') as Map;
+        final content =
+            evaluate(
+                  cfg: cfg,
+                  market: snap,
+                  followed: followed,
+                  upcoming: upcoming,
+                  avis: avis,
+                  annonces: annonces,
+                  videos: videos,
+                  now: clock(),
+                )
+                .where((e) => !e.isPrice && !legacy.containsKey(e.key) && !(e.kind == AlertKind.video && seen.contains(e.key.substring(3))))
+                .toList();
+        final seed = !(p.getBool('alert_docs_seeded') ?? false);
+        if (dryRun) {
+          accepted.addAll(content.where((e) => !seed || !e.key.startsWith('doc:')));
+        } else {
+          final r = await store!.dispatch(content, cfg, prices: false, send: deliver, clock: clock, seedDocs: seed);
+          accepted.addAll(r.sent);
+          errors.addAll(r.errors);
+          if (docsDue) {
+            await p.setInt('alert_docs_ts', clock().millisecondsSinceEpoch);
+            if (avis.isNotEmpty || annonces.isNotEmpty) {
+              await p.setBool('alert_docs_seeded', true);
+            }
           }
         }
       }
-      if (cfg.videos) {
-        final chans = await YoutubeFeeds.loadFollowed();
-        final (v, e) = await YoutubeFeeds.fetchAll(chans);
-        videos = v;
-        videosChecked = chans.length;
-        errors.addAll(e);
+      if (!dryRun) {
+        await p.setString('alert_last_errors', jsonEncode(errors.take(10).toList()));
       }
-      if (!dryRun) await p.setInt('alert_docs_ts', DateTime.now().millisecondsSinceEpoch);
+      return CheckResult(accepted, errors, videosChecked);
+    } finally {
+      if (queue == null) store?.close();
     }
-
-    final all = evaluate(
-      cfg: cfg,
-      market: market,
-      priceAlerts: priceAlerts,
-      wishlist: wish,
-      followed: followed,
-      upcoming: upcoming,
-      avis: avis,
-      annonces: annonces,
-      videos: videos,
-      positionsValue: {
-        for (final e in positions.entries)
-          if (market?.quotes.any((q) => q.symbol == e.key) ?? false)
-            e.key: e.value.qty * market!.quotes.firstWhere((q) => q.symbol == e.key).close,
-      },
-    );
-
-    // --- déduplication : documents & vidéos déjà vus = référence, pas d'alerte
-    final sent = (jsonDecode(p.getString('alert_sent') ?? '{}') as Map).cast<String, dynamic>();
-    final ytSeen = (p.getStringList('yt_seen') ?? []).toSet();
-    final docsSeeded = p.getBool('alert_docs_seeded') ?? false;
-    final fresh = <AlertEvent>[];
-    for (final e in all) {
-      if (sent.containsKey(e.key)) continue;
-      if (e.kind == AlertKind.video && ytSeen.contains(e.key.substring(3))) continue;
-      // première vérification : on mémorise les avis existants sans alerter
-      if (!docsSeeded && (e.kind == AlertKind.operation || e.kind == AlertKind.company)) {
-        sent[e.key] = DateTime.now().toIso8601String();
-        continue;
-      }
-      fresh.add(e);
-    }
-    // Une OPV est reprise par 5-6 journaux : un seul message qui les regroupe.
-    final press = fresh.where((e) => e.kind == AlertKind.operation && e.title.contains('Presse')).toList();
-    if (press.length > 1) {
-      fresh.removeWhere(press.contains);
-      fresh.insert(
-        0,
-        AlertEvent(
-          'pressgrp:${press.map((e) => e.key).join().hashCode}',
-          AlertKind.operation,
-          '📢 OPV & opérations : ${press.length} article${press.length > 1 ? 's' : ''} dans la presse',
-          press.take(6).map((e) => '• ${e.body}').join('\n'),
-          alsoKeys: press.map((e) => e.key).toList(),
-        ),
-      );
-    }
-    if (dryRun) return CheckResult(fresh, errors, videosChecked);
-    if (docsDue) await p.setBool('alert_docs_seeded', true);
-
-    // --- envoi (max 8 par vérification pour ne pas inonder)
-    final hist = list('alert_history', (e) => SentRecord.fromJson(e));
-    var id = p.getInt('alert_notif_id') ?? 1000;
-    final batch = fresh.take(8).toList();
-    final localOk = cfg.local && batch.isNotEmpty && await Channels.localAllowed();
-    if (cfg.local && batch.isNotEmpty && !localOk) errors.add('Notifications bloquées dans les réglages Android');
-    for (final e in batch) {
-      final via = <String>[];
-      if (localOk) {
-        try {
-          final ch = switch (e.kind) {
-            AlertKind.price || AlertKind.wish || AlertKind.move => 'alertes',
-            AlertKind.video => 'videos',
-            AlertKind.summary => 'resume',
-            _ => 'marche',
-          };
-          await Channels.local(id++, e.title, e.body, channel: ch);
-          via.add('notif');
-        } catch (x) {
-          errors.add('Notification : $x');
-        }
-      }
-      if (cfg.telegram && cfg.tgToken.isNotEmpty && cfg.tgChat.isNotEmpty) {
-        try {
-          await Channels.telegram(cfg.tgToken, cfg.tgChat, e.text);
-          via.add('Telegram');
-        } catch (x) {
-          errors.add('$x');
-        }
-      }
-      if (cfg.whatsapp && cfg.waPhone.isNotEmpty && cfg.waKey.isNotEmpty) {
-        try {
-          await Channels.whatsapp(cfg.waPhone, cfg.waKey, e.text);
-          via.add('WhatsApp');
-        } catch (x) {
-          errors.add('$x');
-        }
-      }
-      if (cfg.sms && cfg.smsTo.isNotEmpty && (!cfg.smsImportantOnly || e.important)) {
-        try {
-          await Channels.sms(cfg.smsTo, '${e.title}\n${e.body}');
-          via.add('SMS');
-        } catch (x) {
-          errors.add('$x');
-        }
-      }
-      sent[e.key] = DateTime.now().toIso8601String();
-      for (final k in e.alsoKeys) {
-        sent[k] = sent[e.key];
-      }
-      if (e.kind == AlertKind.video) ytSeen.add(e.key.substring(3));
-      hist.insert(0, SentRecord(DateTime.now(), e.title, e.body, via.join(', ')));
-    }
-    // les vidéos au-delà du lot sont marquées vues (pas de rafale au prochain passage)
-    for (final e in fresh.skip(8)) {
-      sent[e.key] = DateTime.now().toIso8601String();
-      for (final k in e.alsoKeys) {
-        sent[k] = sent[e.key];
-      }
-    }
-
-    // purge > 45 jours
-    final limit = DateTime.now().subtract(const Duration(days: 45));
-    sent.removeWhere((k, v) => (DateTime.tryParse('$v') ?? DateTime(1900)).isBefore(limit));
-    await p.setString('alert_sent', jsonEncode(sent));
-    await p.setStringList('yt_seen', ytSeen.toList().reversed.take(800).toList());
-    await p.setString('alert_history', jsonEncode(hist.take(150).map((h) => h.toJson()).toList()));
-    await p.setInt('alert_notif_id', id > 1000000 ? 1000 : id);
-    await p.setString('alert_last_run', DateTime.now().toIso8601String());
-    await p.setString('alert_last_errors', jsonEncode(errors.take(10).toList()));
-    return CheckResult(batch, errors, videosChecked);
   }
 }

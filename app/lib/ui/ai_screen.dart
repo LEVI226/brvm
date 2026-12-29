@@ -18,8 +18,24 @@ class Md extends StatelessWidget {
   final String text;
   const Md(this.text, {super.key});
   @override
-  Widget build(BuildContext context) => MarkdownBody(data: text, selectable: true);
+  Widget build(BuildContext context) => MarkdownBody(
+    data: text,
+    selectable: true,
+    // Une image distante pourrait transmettre des données encodées dans son URL.
+    imageBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
 }
+
+String _recipient(Provider p) {
+  if (p != Provider.custom) return providerLabels[p]!;
+  final uri = Uri.tryParse(LlmConfig.instance.customBaseUrl);
+  return 'Compatible · ${uri?.host ?? "?"}${uri?.scheme == "http" ? " (HTTP non chiffré)" : ""}';
+}
+
+String _positions(PortfolioStore store) => portfolioContext(store.summary(), const {}, includePositions: true);
+
+Widget _consent(bool selected, ValueChanged<bool>? change, PortfolioStore store) =>
+    FilterChip(label: Text('Inclure les positions · ${store.label}'), selected: selected, onSelected: change);
 
 Widget providerPicker(Provider value, ValueChanged<Provider> onChanged) {
   final ready = LlmConfig.instance.ready;
@@ -55,7 +71,8 @@ Widget providerPicker(Provider value, ValueChanged<Provider> onChanged) {
 class CommitteeScreen extends StatefulWidget {
   final String title, context;
   final String? question;
-  const CommitteeScreen({super.key, required this.title, required this.context, this.question});
+  final PortfolioStore? store;
+  const CommitteeScreen({super.key, required this.title, required this.context, this.question, this.store});
   @override
   State<CommitteeScreen> createState() => _CommitteeScreenState();
 }
@@ -66,21 +83,29 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
   String? verdict;
   String? error;
   bool running = false;
+  bool includePositions = false;
+  PortfolioStore get store => widget.store ?? PortfolioStore.instance;
+  String get data => includePositions ? '${widget.context}\n${_positions(store)}' : widget.context;
+  List<Provider> get recipients {
+    final cfg = LlmConfig.instance;
+    final list = cfg.ready.where(selected.contains).toList();
+    if (list.remove(cfg.defaultProvider)) list.insert(0, cfg.defaultProvider);
+    return list;
+  }
 
   Future<void> _run() async {
+    final payload = data;
+    final provs = recipients;
     setState(() {
+      includePositions = false;
       running = true;
       members.clear();
       verdict = null;
       error = null;
     });
     try {
-      final provs = Provider.values.where(selected.contains).toList();
-      // le fournisseur par défaut préside s'il est sélectionné
-      final d = LlmConfig.instance.defaultProvider;
-      if (provs.remove(d)) provs.insert(0, d);
       final r = await Committee.run(
-        widget.context,
+        payload,
         provs,
         question: widget.question ?? 'Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?',
         onMember: (m) => mounted ? setState(() => members.add(m)) : null,
@@ -100,7 +125,9 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          const Text('4 membres (Value, Dividendes, Technique, Risque) répartis sur les modèles choisis, puis un président tranche.'),
+          const Text(
+            '4 membres (Value, Dividendes, Technique, Risque) répartis sur les modèles choisis, puis un président tranche.',
+          ),
           const SizedBox(height: 6),
           if (ready.isEmpty) const Text('⚠️ Aucune clé API configurée : va dans Réglages.', style: TextStyle(color: Colors.red)),
           Wrap(
@@ -110,21 +137,41 @@ class _CommitteeScreenState extends State<CommitteeScreen> {
                 FilterChip(
                   label: Text(providerLabels[p]!.split(' ').first),
                   selected: selected.contains(p),
-                  onSelected: (v) => setState(() => v ? selected.add(p) : selected.remove(p)),
+                  onSelected: running
+                      ? null
+                      : (v) => setState(() {
+                          includePositions = false;
+                          v ? selected.add(p) : selected.remove(p);
+                        }),
                 ),
             ],
           ),
+          if (recipients.isNotEmpty)
+            Text(
+              'Question et contexte ci-dessous → ${recipients.map(_recipient).join(', ')}. '
+              'Avis transmis au président : ${_recipient(recipients.first)}.',
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _consent(includePositions, running ? null : (v) => setState(() => includePositions = v), store),
+          ),
+          const Text('Pour ce comité uniquement : symboles, quantités et PRU si activé.'),
           const SizedBox(height: 8),
           FilledButton.icon(
-            onPressed: running || selected.isEmpty ? null : _run,
+            onPressed: running || recipients.isEmpty ? null : _run,
             icon: running
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.play_arrow),
             label: Text(running ? 'Délibération…' : 'Lancer le comité'),
           ),
           ExpansionTile(
-            title: const Text('Données envoyées aux modèles'),
-            children: [SelectableText(widget.context, style: const TextStyle(fontSize: 11, fontFamily: 'monospace'))],
+            title: const Text('Aperçu du prochain envoi'),
+            children: [
+              SelectableText(
+                '${widget.question ?? "Faut-il acheter, renforcer, conserver, alléger ou éviter ce titre ?"}\n$data',
+                style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+              ),
+            ],
           ),
           if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
           if (verdict != null)
@@ -182,7 +229,17 @@ class _ChatScreenState extends State<ChatScreen> {
   final ctrl = TextEditingController();
   Provider provider = LlmConfig.instance.defaultProvider;
   bool busy = false;
-  bool includeMarket = true, includePortfolio = true;
+  bool includeMarket = true, includePortfolio = false;
+  final history = <ChatMsg>[];
+  Provider? get recipient {
+    final ready = LlmConfig.instance.ready;
+    return ready.contains(provider) ? provider : ready.firstOrNull;
+  }
+
+  void resetSharing() {
+    history.clear();
+    includePortfolio = false;
+  }
 
   static const suggestions = [
     'Quels sont les 5 titres au meilleur rendement dividende et lesquels semblent soutenables ?',
@@ -191,7 +248,7 @@ class _ChatScreenState extends State<ChatScreen> {
     'Quels risques principaux vois-tu sur mon portefeuille ?',
   ];
 
-  String _context() {
+  String _context(bool share) {
     final st = MarketStore.instance;
     final b = StringBuffer();
     if (widget.extraContext != null) b.writeln(widget.extraContext);
@@ -204,21 +261,28 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
     }
-    if (includePortfolio) b.writeln(portfolioContext(PortfolioStore.instance.summary(), st.prices));
+    if (share) b.writeln(_positions(PortfolioStore.instance));
     return b.toString();
   }
 
   Future<void> _send([String? text]) async {
     final t = (text ?? ctrl.text).trim();
-    if (t.isEmpty || busy) return;
+    final target = recipient;
+    if (t.isEmpty || busy || target == null) return;
+    final share = includePortfolio;
+    final question = ChatMsg('user', t);
     ctrl.clear();
     setState(() {
-      msgs.add(ChatMsg('user', t));
+      includePortfolio = false;
+      msgs.add(question);
       busy = true;
     });
     try {
-      final r = await LlmClient.chat(provider, '$_sysChat\n\n# CONTEXTE DE DONNÉES\n${_context()}', msgs);
-      msgs.add(ChatMsg('assistant', r));
+      final r = await LlmClient.chat(target, '$_sysChat\n\n# CONTEXTE DE DONNÉES\n${_context(share)}', [...history, question]);
+      final answer = ChatMsg('assistant', r);
+      msgs.add(answer);
+      // Le modèle peut citer des positions. Ne jamais rejouer ce tour ni les erreurs.
+      if (!share) history.addAll([question, answer]);
     } catch (e) {
       msgs.add(ChatMsg('assistant', '❌ $e'));
     }
@@ -226,37 +290,84 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    LlmConfig.instance.addListener(_configChanged);
+  }
+
+  void _configChanged() => setState(resetSharing);
+
+  @override
+  void dispose() {
+    LlmConfig.instance.removeListener(_configChanged);
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final target = recipient;
     final body = Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              providerPicker(provider, (p) => setState(() => provider = p)),
-              if (widget.extraContext == null)
-                FilterChip(
-                  label: const Text('Données marché'),
-                  selected: includeMarket,
-                  onSelected: (v) => setState(() => includeMarket = v),
-                ),
-              FilterChip(
-                label: const Text('Mon portefeuille'),
-                selected: includePortfolio,
-                onSelected: (v) => setState(() => includePortfolio = v),
+        Flexible(
+          flex: 2,
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  IgnorePointer(
+                    ignoring: busy,
+                    child: providerPicker(
+                      provider,
+                      (p) => setState(() {
+                        provider = p;
+                        resetSharing();
+                      }),
+                    ),
+                  ),
+                  if (widget.extraContext == null)
+                    FilterChip(
+                      label: const Text('Données marché'),
+                      selected: includeMarket,
+                      onSelected: (v) => setState(() => includeMarket = v),
+                    ),
+                  _consent(includePortfolio, busy ? null : (v) => setState(() => includePortfolio = v), PortfolioStore.instance),
+                  if (msgs.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.delete_sweep),
+                      onPressed: busy
+                          ? null
+                          : () => setState(() {
+                              msgs.clear();
+                              resetSharing();
+                            }),
+                    ),
+                  if (target != null)
+                    Text(
+                      '${_recipient(target)} : question'
+                      '${history.isEmpty ? "" : ", historique hors tours privés"}'
+                      '${widget.extraContext != null
+                          ? ", fiche titre et actualités"
+                          : includeMarket
+                          ? ", marché et dividendes"
+                          : ""}.'
+                      '${includePortfolio ? " Symboles, quantités et PRU pour cet envoi uniquement." : ""}',
+                    ),
+                ],
               ),
-              if (msgs.isNotEmpty) IconButton(icon: const Icon(Icons.delete_sweep), onPressed: () => setState(msgs.clear)),
-            ],
+            ),
           ),
         ),
         Expanded(
+          flex: 3,
           child: msgs.isEmpty
               ? ListView(
                   padding: const EdgeInsets.all(12),
                   children: [
-                    const Text('Pose une question — les cours du jour, les dividendes et ton portefeuille sont joints automatiquement.'),
+                    const Text('Les positions ne sont jointes que sur demande, pour un seul envoi.'),
                     const SizedBox(height: 8),
                     if (LlmConfig.instance.ready.isEmpty)
                       Card(
@@ -322,7 +433,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     decoration: const InputDecoration(hintText: 'Ta question…', border: OutlineInputBorder(), isDense: true),
                   ),
                 ),
-                IconButton(icon: const Icon(Icons.send), onPressed: busy ? null : _send),
+                IconButton(icon: const Icon(Icons.send), onPressed: busy || target == null ? null : _send),
               ],
             ),
           ),

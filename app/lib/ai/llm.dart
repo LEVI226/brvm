@@ -82,10 +82,32 @@ class LlmConfig extends ChangeNotifier {
   }
 }
 
+// Seuls les diagnostics construits localement peuvent sortir du client.
+class _AiError implements Exception {
+  final String message;
+  _AiError(this.message);
+  @override
+  String toString() => message;
+}
+
 class LlmClient {
+  static Future<T> _protect<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on _AiError {
+      rethrow;
+    } catch (_) {
+      // URI, en-têtes, corps et erreurs de décodage peuvent contenir des secrets.
+      throw _AiError('Échec de la requête IA. Vérifie la connexion et le modèle.');
+    }
+  }
+
   static final _http = http.Client();
 
-  static Future<String> chat(Provider p, String system, List<ChatMsg> msgs, {double temperature = 0.4, int maxTokens = 2000}) async {
+  static Future<String> chat(Provider p, String system, List<ChatMsg> msgs, {double temperature = 0.4, int maxTokens = 2000}) =>
+      _protect(() => _chat(p, system, msgs, temperature, maxTokens));
+
+  static Future<String> _chat(Provider p, String system, List<ChatMsg> msgs, double temperature, int maxTokens) async {
     final cfg = LlmConfig.instance;
     if (p == Provider.local) {
       return OnDeviceAi.instance.chat(system, [
@@ -148,7 +170,7 @@ class LlmClient {
         final j = jsonDecode(utf8.decode(r.bodyBytes));
         final parts = j['candidates']?[0]?['content']?['parts'] as List? ?? [];
         final out = parts.where((e) => e['thought'] != true).map((e) => e['text'] ?? '').join('\n').trim();
-        if (out.isEmpty) throw Exception('Gemini : réponse vide (${j['candidates']?[0]?['finishReason']})');
+        if (out.isEmpty) throw _AiError('Gemini : réponse vide.');
         return out;
       case Provider.local:
         throw StateError('géré plus haut');
@@ -183,14 +205,16 @@ class LlmClient {
         final j = jsonDecode(utf8.decode(r.bodyBytes));
         final out = (j['choices'][0]['message']['content'] ?? '').toString().trim();
         if (out.isEmpty) {
-          throw Exception('${providerLabels[p]} : réponse vide (modèle de raisonnement à court de tokens ?)');
+          throw _AiError('${providerLabels[p]} : réponse vide (modèle de raisonnement à court de tokens ?)');
         }
         return out;
     }
   }
 
   /// Liste des modèles disponibles pour la clé renseignée.
-  static Future<List<String>> listModels(Provider p) async {
+  static Future<List<String>> listModels(Provider p) => _protect(() => _listModels(p));
+
+  static Future<List<String>> _listModels(Provider p) async {
     final cfg = LlmConfig.instance;
     if (p == Provider.local) return [for (final m in localModels) m.id];
     final key = cfg.keys[p] ?? '';
@@ -199,7 +223,11 @@ class LlmClient {
       case Provider.claude:
         r = await _http.get(
           Uri.parse('https://api.anthropic.com/v1/models?limit=100'),
-          headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true'},
+          headers: {
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            if (kIsWeb) 'anthropic-dangerous-direct-browser-access': 'true',
+          },
         );
         _check(r, p);
         return [for (final m in jsonDecode(r.body)['data']) m['id'] as String];
@@ -235,11 +263,11 @@ class LlmClient {
         code = '${j['error']?['code'] ?? j['error']?['type'] ?? j['error']?['status'] ?? ''}';
         msg = (j['error']?['message'] ?? j['error'] ?? msg).toString();
       } catch (_) {}
-      throw Exception('${providerLabels[p]} : ${explainError(r.statusCode, code, msg)}');
+      throw _AiError('${providerLabels[p]} : ${explainError(r.statusCode, code, msg)}');
     }
   }
 
-  /// Erreur fournisseur → phrase claire en français (le détail brut reste à la fin).
+  /// Erreur fournisseur → phrase claire en français (sans détail brut).
   static String explainError(int status, String code, String msg) {
     final l = '$code $msg'.toLowerCase();
     if (l.contains('insufficient_quota') || l.contains('credit_balance') || l.contains('no credits') || l.contains('billing')) {
@@ -254,6 +282,6 @@ class LlmClient {
     }
     if (status == 429) return 'trop de requêtes : réessaie dans une minute. [$status]';
     if (status >= 500) return 'service momentanément indisponible, réessaie plus tard. [$status]';
-    return 'HTTP $status : $msg';
+    return 'Requête refusée [HTTP $status].';
   }
 }

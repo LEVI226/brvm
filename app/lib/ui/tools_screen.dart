@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../ai/llm.dart';
 import '../analysis/simulators.dart';
+import '../analysis/buy_plan.dart' show FigureSource;
 import '../data/brvm_api.dart';
 import '../data/models.dart';
 import '../portfolio/portfolio.dart';
@@ -621,7 +622,8 @@ class _OrderCalcScreenState extends State<OrderCalcScreen> {
   String sym = 'SNTS';
   final budget = TextEditingController(text: '500000');
   final fee = TextEditingController(text: '1');
-  late final price = TextEditingController(text: n0(MarketStore.instance.prices[sym]).replaceAll(RegExp(r'\s'), ''));
+  MarketSnapshot? priceSnapshot = MarketStore.instance.market;
+  late final price = TextEditingController(text: n0(priceSnapshot?.bySymbol(sym)?.close).replaceAll(RegExp(r'\s'), ''));
   final target = TextEditingController(text: '10');
 
   @override
@@ -633,7 +635,8 @@ class _OrderCalcScreenState extends State<OrderCalcScreen> {
     final breakeven = pru / (1 - f); // couvrir aussi les frais de vente
     final tgt = pru * (1 + (_p(target) ?? 0) / 100) / (1 - f);
     final dh = MarketStore.instance.divHistory[sym];
-    final div = MarketStore.instance.lastDividend(sym);
+    final figure = MarketStore.instance.dividendFigure(sym, priceDate: MarketStore.quoteDate(priceSnapshot, sym));
+    final div = figure.comparable;
     return Scaffold(
       appBar: AppBar(title: const Text('Calculateur d\'ordre')),
       body: ListView(
@@ -648,7 +651,8 @@ class _OrderCalcScreenState extends State<OrderCalcScreen> {
                   if (s != null) {
                     setState(() {
                       sym = s;
-                      price.text = (MarketStore.instance.prices[s] ?? 0).toStringAsFixed(0);
+                      priceSnapshot = MarketStore.instance.market;
+                      price.text = (priceSnapshot?.bySymbol(s)?.close ?? 0).toStringAsFixed(0);
                     });
                   }
                 },
@@ -710,7 +714,9 @@ class _OrderCalcScreenState extends State<OrderCalcScreen> {
                   _kv('Prix de revient / titre', fcfa(pru)),
                   _kv('Seuil de rentabilité (vente)', fcfa(breakeven)),
                   _kv('Prix de vente pour +${_p(target) ?? 0} % net', fcfa(tgt)),
+                  if (figure.source == FigureSource.official) _kv('Dividende net publié par action', fcfa(figure.amount)),
                   if (div != null) _kv('Dividende annuel estimé', '${fcfa(div * q)} (${pct(pru > 0 ? div / pru * 100 : null)} sur PRU)'),
+                  if (figure.amount != null && div == null) _kv('Rendement sur PRU', 'Non comparable'),
                   if (dh != null) _kv('Dividende versé', '${dh.paidYears}/${dh.amount.length} derniers exercices'),
                 ],
               ),

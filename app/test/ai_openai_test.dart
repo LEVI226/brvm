@@ -20,8 +20,7 @@ void main() {
 
   test('OpenAI : « Lister » renvoie le modèle par défaut', () async {
     final models = await LlmClient.listModels(Provider.openai);
-    print('${models.length} modèles, ex. ${models.where((m) => m.startsWith('gpt-5')).take(5).join(', ')}');
-    expect(models, contains(LlmConfig.instance.models[Provider.openai]));
+    expect(models.contains(LlmConfig.instance.models[Provider.openai]), isTrue);
   }, skip: key.isEmpty ? 'OPENAI_API_KEY absente' : false);
 
   test('OpenAI : chat avec contexte marché réel', () async {
@@ -31,7 +30,6 @@ void main() {
         'Tu es un analyste BRVM. Réponds en français, en 3 phrases maximum.\n'
         '# DONNÉES\n${marketContext(m)}',
         [ChatMsg('user', 'Quelle est la plus forte hausse de la séance et de combien ?')]);
-    print(r);
     expect(r.length, greaterThan(40));
   }, skip: key.isEmpty ? 'OPENAI_API_KEY absente' : false, timeout: const Timeout(Duration(minutes: 3)));
 
@@ -43,10 +41,7 @@ void main() {
     final ctx = buildStockContext(
         quote: m.bySymbol('SNTS'), symbol: 'SNTS', ind: ind, candles: h,
         dividends: const [], market: m, pf: PortfolioStore.computeSummary([]));
-    final sw = Stopwatch()..start();
-    final r = await Committee.run(ctx, [Provider.openai],
-        onMember: (o) => print('--- ${o.persona.name} ${o.error ? 'ERREUR ${o.text}' : 'ok'} (${o.text.length} car.)'));
-    print('=== VERDICT (${sw.elapsed.inSeconds}s) ===\n${r.verdict}');
+    final r = await Committee.run(ctx, [Provider.openai]);
     expect(r.members.where((x) => !x.error).length, r.members.length);
     expect(r.verdict.length, greaterThan(100));
   }, skip: key.isEmpty ? 'OPENAI_API_KEY absente' : false, timeout: const Timeout(Duration(minutes: 10)));

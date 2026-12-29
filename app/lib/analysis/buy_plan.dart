@@ -16,7 +16,7 @@ class BuyPlan {
   final double? riskAmount, riskPctCapital, rewardRisk;
   final double? yieldAtEntry; // % au prix visé
   final FigureSource dividendSource;
-  final double vsLastPct; // écart prix visé / dernier cours (%)
+  final double? vsLastPct; // écart prix visé / dernier cours (%)
   final List<String> warnings;
   final List<String> errors; // bloquants : le plan ne peut pas être enregistré
 
@@ -40,8 +40,14 @@ class BuyPlan {
 
   bool get ok => errors.isEmpty;
 
-  /// Ordre à cours limité : déjà exécutable au cours actuel ?
-  bool get fillableNow => vsLastPct >= 0;
+  /// Comparaison historique uniquement. Aucun carnet vendeur dans ce flux.
+  bool get thresholdReached => vsLastPct != null && vsLastPct! >= 0;
+  String get thresholdLabel => vsLastPct == null
+      ? 'Seuil non évaluable'
+      : thresholdReached
+      ? 'Seuil atteint'
+      : 'Seuil non atteint';
+  String get executionLabel => 'Exécution non vérifiable : prix vendeur, quantité disponible et heure de cotation nécessaires.';
 
   static BuyPlan compute({
     required double lastPrice,
@@ -64,16 +70,15 @@ class BuyPlan {
     final qty = entry > 0 && budget > 0 ? (budget / unit).floor() : 0;
     if (entry > 0 && budget > 0 && qty < 1) e.add('Budget trop faible : il faut au moins ${unit.ceil()} FCFA pour 1 titre.');
     final gross = qty * entry, fees = gross * feePct / 100;
-    final vs = lastPrice > 0 && entry > 0 ? (entry / lastPrice - 1) * 100 : 0.0;
+    final vs = lastPrice.isFinite && lastPrice > 0 && entry.isFinite && entry > 0 ? (entry / lastPrice - 1) * 100 : null;
 
     if (stop != null && stop > 0 && stop >= entry) e.add('Le stop doit être sous le prix d\'achat.');
     if (target != null && target > 0 && target <= entry) e.add('L\'objectif doit être au-dessus du prix d\'achat.');
 
     // BRVM : variation plafonnée à ±7,5 % par séance
-    if (vs < -7.5) {
+    if (vs != null && vs < -7.5) {
       w.add('Prix visé ${vs.toStringAsFixed(1)} % sous le cours : hors limite de séance (±7,5 %), il faudra plusieurs séances de baisse.');
     }
-    if (vs > 0) w.add('Prix visé au-dessus du cours : ton ordre serait exécuté au cours actuel s\'il y a des vendeurs.');
 
     double? risk, riskPctCap, rr;
     final s = stop != null && stop > 0 && stop < entry ? stop : null;

@@ -20,51 +20,85 @@ void main() {
       fetchedAt: DateTime(2026, 11, 27, 15, 30),
     );
 
-    await t.pumpWidget(MaterialApp(
-      home: MediaQuery(
-        data: const MediaQueryData(size: Size(320, 711), textScaler: TextScaler.linear(1.3)),
-        child: Builder(
-          builder: (c) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const BuyPlanScreen(symbol: 'SNTS'))),
-                child: const Text('go'),
+    t.view.physicalSize = const Size(320, 711);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(320, 711), textScaler: TextScaler.linear(1.3)),
+          child: Builder(
+            builder: (c) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const BuyPlanScreen(symbol: 'SNTS'))),
+                  child: const Text('go'),
+                ),
               ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await t.tap(find.text('go'));
     await t.pumpAndSettle();
 
     // prix visé −5 % via la puce, budget 500 000, stop / objectif cohérents
+    await t.ensureVisible(find.text('−5 %'));
     await t.tap(find.text('−5 %'));
     await t.pump();
-    final fields = find.byType(TextField);
-    await t.enterText(fields.at(1), '500000');
-    await t.enterText(fields.at(2), '22000');
-    await t.enterText(fields.at(3), '30000');
-    await t.enterText(fields.at(4), 'Rendement solide, achat sur repli');
-    await t.pump();
+    final scroll = t.state<ScrollableState>(find.byType(Scrollable).first).position;
+    Future<void> reveal(Finder f) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pumpAndSettle();
+      scroll.jumpTo(0);
+      await t.pump();
+      for (var i = 0; i < 55 && f.evaluate().isEmpty; i++) {
+        scroll.jumpTo((scroll.pixels + 120).clamp(0.0, scroll.maxScrollExtent));
+        await t.pump();
+      }
+      expect(f, findsOneWidget);
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+    }
 
-    final scroll = find.byType(Scrollable).first;
-    await t.scrollUntilVisible(find.text('Quantité'), 150, scrollable: scroll);
+    for (final item in {
+      'Budget': '500000',
+      'Stop': '22000',
+      'Objectif': '30000',
+      'Ta thèse': 'Rendement solide, achat sur repli',
+    }.entries) {
+      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == item.key);
+      await reveal(field);
+      await t.enterText(field, item.value);
+      await t.pump();
+    }
+    await reveal(find.textContaining('Exécution non vérifiable'));
+    expect(find.textContaining('Seuil non atteint'), findsOneWidget);
+    expect(find.textContaining('ne garantit'), findsOneWidget);
+    await reveal(find.text('Quantité'));
     final qtyText = (find.textContaining(' titres', findRichText: true).evaluate().first.widget as RichText).text.toPlainText().trim();
-    final qtyShown = qtyText == '20 titres' ? 1 : 0; // 500000 / (23750 × 1,01) = 20,8
-    await t.scrollUntilVisible(find.textContaining('Rendement du dividende'), 150, scrollable: scroll);
-    final official = find.textContaining('avis BRVM', findRichText: true).evaluate().length;
-    final unavailable = find.textContaining('indisponible', findRichText: true).evaluate().length;
+
+    await reveal(find.textContaining('Rendement du dividende'));
+    final yieldRow = find.ancestor(of: find.textContaining('Rendement du dividende'), matching: find.byType(Row)).first;
+    final label = find
+        .descendant(of: yieldRow, matching: find.byType(RichText))
+        .evaluate()
+        .map((e) => (e.widget as RichText).text.toPlainText())
+        .join(' ');
 
     final save = find.text('Enregistrer le plan');
-    await t.scrollUntilVisible(save, 150, scrollable: scroll);
+    await reveal(save);
     await t.tap(save);
     await t.pumpAndSettle();
-    // ignore: avoid_print
-    print('quantité affichée : $qtyText');
-    expect(qtyShown, 1);
-    expect(official, 0); // pas de dividende chargé → « indisponible »
-    expect(unavailable, 1);
+    expect(qtyText, '20 titres');
+    expect(label, isNot(contains('avis BRVM')));
+    expect(label, contains('indisponible'));
 
     final w = PortfolioStore.instance.wishlist.single;
     expect(w.targetPrice, 23750);
